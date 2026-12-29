@@ -752,21 +752,9 @@ function renderSummary(){
   s.itemTotals.forEach(t=>{h+="<tr><td>"+esc(t.name)+"</td><td>"+esc(t.spec)+"</td><td class='num'>"+money(t.price)+
     "</td><td class='num'><strong>"+t.qty+"</strong></td><td class='num'>"+money(t.amount)+"</td></tr>";});
   h+="<tr><th colspan='4'>總計</th><th class='num'>"+money(s.grand)+"</th></tr></table></div>";
-  h+="<h3 style='margin:16px 0 6px'>每人應付與繳費（已收 "+money(s.paidSum)+"／應收 "+money(s.grand)+"）</h3>"+
-     "<div class='scrollx'><table><tr><th>處室</th><th>姓名</th><th>訂了什麼</th><th class='num'>應付</th><th>已繳費</th></tr>";
-  const nameOf={};group.items.forEach(it=>nameOf[it.id]=it.name+(it.spec?"（"+it.spec+"）":""));
-  s.people.forEach(p=>{
-    h+="<tr><td>"+esc(p.dept)+"</td><td>"+esc(p.name)+"</td><td>"+
-      p.lines.map(l=>esc(nameOf[l.itemId]||l.itemId)+"×"+l.qty).join("、")+
-      "</td><td class='num'>"+money(p.amount)+"</td><td>"+
-      '<input type="checkbox" data-key="'+esc(p.key)+'" '+(p.paid?"checked":"")+' style="width:22px;height:22px"></td></tr>';
-  });
-  h+="</table></div>";
-  if(s.unpaid.length)h+='<p class="warn">未繳費：'+s.unpaid.map(p=>esc(p.dept)+" "+esc(p.name)+"（"+money(p.amount)+"）").join("、")+"</p>";
-  else if(s.people.length)h+='<p class="ok">全部繳清了 🎉</p>';
   if(group&&gid)allGroups[gid]=group;
   const merged=computeMergedSummary(allGroups);
-  if(Object.keys(index).length>1){
+  {
     h+="<div class='row' style='margin:18px 0 6px'><h3 style='margin:0;flex:1'>跨團合併應付（每人一列，已收 "+money(merged.paidSum)+"／應收 "+money(merged.grand)+"）</h3>"+
        "<button type='button' id='printMergedBtn' class='primary small'>🖨 列印合併清單</button></div>"+
        "<div class='scrollx'><table><tr><th>處室</th><th>姓名</th><th>各團訂購內容</th><th class='num'>合併應付</th><th>繳費狀態</th><th>合併繳費</th></tr>";
@@ -776,7 +764,12 @@ function renderSummary(){
         "</td><td class='num'><strong>"+money(p.total)+"</strong></td><td>"+esc(p.status)+"</td><td>"+
         '<input type="checkbox" class="mergedPaid" data-key="'+esc(p.key)+'" '+(p.status==="已繳清"?"checked":"")+' style="width:22px;height:22px"></td></tr>';
     });
-    h+="</table></div><p class='muted'>勾「合併繳費」會把這個人所有團購一起標記已繳；取消則全部標記未繳。</p>";
+    h+="</table></div>";
+    const unpaid=merged.people.map(p=>({dept:p.dept,name:p.name,
+      remain:p.rows.filter(r=>!r.paid).reduce((a,r)=>a+r.amount,0)})).filter(p=>p.remain>0);
+    if(unpaid.length)h+='<p class="warn">未繳費：'+unpaid.map(p=>esc(p.dept)+" "+esc(p.name)+"（"+money(p.remain)+"）").join("、")+"</p>";
+    else if(merged.people.length)h+='<p class="ok">全部繳清了 🎉</p>';
+    h+="<p class='muted'>勾「合併繳費」會把這個人所有團購一起標記已繳；取消則全部標記未繳。</p>";
   }
   $("summaryBox").innerHTML=h;
   const pb=$("printMergedBtn");
@@ -806,18 +799,6 @@ function renderSummary(){
         setSave("ok","✓ 已儲存 "+nowT());}
       catch(e){targets.forEach(t=>allGroups[t.id].orders[t.key].paid=!val);
         setSave("bad","⚠ 合併繳費狀態儲存失敗，請重試");}
-      renderSummary();
-    };
-  });
-  $("summaryBox").querySelectorAll("input[type=checkbox]:not(.mergedPaid)").forEach(cb=>{
-    cb.onchange=async()=>{
-      const key=cb.dataset.key;group.orders[key].paid=cb.checked;
-      setSave("busy","儲存中…");
-      if(MOCK){setSave("ok","✓ 已儲存 "+nowT());renderSummary();return;}
-      try{await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(key)+"/paid",cb.checked);
-        setSave("ok","✓ 已儲存 "+nowT());}
-      catch(e){group.orders[key].paid=!cb.checked;cb.checked=!cb.checked;
-        setSave("bad","⚠ 繳費狀態儲存失敗，請重試");}
       renderSummary();
     };
   });
@@ -983,6 +964,8 @@ function selftest(){
     $("doneDetail").textContent.indexOf("教務處")>-1&&$("doneDetail").textContent.indexOf("合併總金額")>-1);
   $("doneCloseBtn").click();
   t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1&&$("summaryBox").innerHTML.indexOf("跨團合併應付")>-1);
+  t("only merged people table",$("summaryBox").innerHTML.indexOf("每人應付與繳費")===-1&&
+    $("summaryBox").textContent.indexOf("未繳費：")>-1&&!!$("printMergedBtn"));
   t("merged one row per person",merged.people.filter(p=>p.name==="王小明").length===1&&wang.rows.length===2&&wang.rows.every(r=>r.content));
   const _print=window.print;window.print=()=>{};
   $("printMergedBtn").click();window.print=_print;
