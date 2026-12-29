@@ -35,6 +35,10 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .cap{flex:0 0 auto;height:36px;padding:0 17px;border-radius:999px;border:1px solid #b7cbdf;background:rgba(255,255,255,.92);font-size:14px;color:#2c3650}
 .cap.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;font-weight:700;box-shadow:0 4px 12px rgba(77,114,168,.25)}
 #multiHint{margin-top:8px;padding:10px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.6}
+#groupSwitchCard{scroll-margin-top:10px}
+#orderSuccessBanner{margin-bottom:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(120deg,#e7f6e9,#eaf4ff);border:1.5px solid #7fbf8f;color:#235c38;font-size:15px;font-weight:700;line-height:1.65}
+#orderSuccessBanner:focus{outline:3px solid rgba(90,167,214,.45);outline-offset:2px}
+#orderSuccessBanner .grand{font-size:19px;color:#272c63}
 #saveCapsule{font-size:13px;padding:6px 12px;border-radius:999px;background:#e8f5e9;border:1px solid #a5d6a7;color:#2e6b34}
 #saveCapsule.bad{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
 #saveCapsule.busy{background:#fff8e1;border-color:#ecd28a;color:#7a5c00}
@@ -165,7 +169,8 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <button id="teacherBtn" class="small">🔒 管理者</button>
 </header>
 
-<div class="card">
+<div class="card" id="groupSwitchCard">
+  <div id="orderSuccessBanner" class="hidden" aria-live="polite" tabindex="-1"></div>
   <div class="row"><strong>團購：</strong><div class="caps" id="groupCaps" style="flex:1"></div></div>
   <div id="multiHint" class="hidden">📣 本頁有多個團購，請點上方名稱逐一切換填單，金額會合併計算。</div>
   <div id="groupHead" style="margin-top:8px"></div>
@@ -278,8 +283,8 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <div class="big">✓</div>
     <h2 id="doneTitle">訂單已送出</h2>
     <div id="doneDetail"></div>
-    <p class="muted" id="doneHint">要修改：關閉視窗後改數量，再按「送出訂單」就會覆蓋舊訂單；其他團購點上方團購名稱切換填單，金額會自動合併。</p>
-    <button id="doneCloseBtn" class="primary" style="height:42px;padding:0 28px;font-size:16px">知道了</button>
+    <p class="muted" id="doneHint">關閉後會回到上方團購切換區，點其他團購名稱就能繼續買，金額會自動合併；要修改本團，往下改數量再按「送出訂單」就會覆蓋舊訂單。</p>
+    <button id="doneCloseBtn" class="primary" style="height:42px;padding:0 28px;font-size:16px">知道了，繼續買</button>
   </div>
 </div>
 <div id="pwOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
@@ -444,6 +449,7 @@ async function loadGroup(id){
   myQty=Object.assign({},drafts[gid]||{});
   history.replaceState(null,"","?g="+encodeURIComponent(gid));
   render();
+  hideOrderSuccessBanner();
 }
 function isClosed(){ if(!group)return true; if(group.closed)return true;
   if(group.deadline&&Date.now()>new Date(group.deadline).getTime())return true; return false; }
@@ -534,7 +540,7 @@ function renderItems(){
     const set=v=>{v=Math.max(0,Math.min(999,parseInt(v)||0));
       if(info.limit&&v>info.maxForMe){v=info.maxForMe;
         $("mineMsg").innerHTML='<span class="warn">「'+esc(it.name)+'」限量 '+info.limit+'，目前最多還能訂 '+info.maxForMe+'，已自動調整。</span>';}
-      myQty[it.id]=v;drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;input.value=v;
+      myQty[it.id]=v;drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;input.value=v;hideOrderSuccessBanner();
       div.querySelector(".subtotal").textContent=money(v*it.price);paintStock(v);
       if(plusBtn)plusBtn.disabled=!!info.limit&&v>=info.maxForMe;
       updateTotal();};
@@ -607,11 +613,40 @@ function showOrderSuccess(v,rec,queued){
     "<div>跨團合併總金額：<strong>"+money(combinedTotal())+"</strong></div>"+
     "<div>送出時間："+new Date(rec.updatedAt).toLocaleString("zh-TW")+"</div>"+
     (queued?'<div class="warn">網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送。</div>':"");
+  const banner=$("orderSuccessBanner");
+  if(banner){
+    const multi=Object.keys(index).length>1;
+    banner.innerHTML=(queued?"⚠ 訂單已存下，待補送":"✓ 訂單已送出")+"：「"+esc(group.title)+"」本團 "+
+      money(orderAmount(group,rec.qty))+"，合併總金額 <span class='grand'>"+money(combinedTotal())+"</span>。"+
+      (multi?"點下方其他團購名稱可繼續買。":"可往下修改數量後重新送出。");
+    banner.classList.remove("hidden");
+  }
   $("doneOverlay").classList.remove("hidden");
   $("doneCloseBtn").focus();
+  scrollToGroupSwitch(false);
 }
-$("doneCloseBtn").onclick=()=>$("doneOverlay").classList.add("hidden");
-$("doneOverlay").addEventListener("click",e=>{if(e.target===$("doneOverlay"))$("doneOverlay").classList.add("hidden");});
+function hideOrderSuccessBanner(){
+  const banner=$("orderSuccessBanner");
+  if(banner)banner.classList.add("hidden");
+}
+function scrollToGroupSwitch(focusBanner){
+  const card=$("groupSwitchCard");if(!card)return;
+  // 成功視窗開啟時先立即定位，關閉後已在切換區，不會停在下方或跳走。
+  card.scrollIntoView({behavior:"auto",block:"start"});
+  if(focusBanner){
+    const banner=$("orderSuccessBanner");
+    if(banner&&!banner.classList.contains("hidden"))banner.focus({preventScroll:true});
+  }
+}
+function closeOrderSuccess(){
+  $("doneOverlay").classList.add("hidden");
+  scrollToGroupSwitch(true);
+}
+$("doneCloseBtn").onclick=closeOrderSuccess;
+$("doneOverlay").addEventListener("click",e=>{if(e.target===$("doneOverlay"))closeOrderSuccess();});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&!$("doneOverlay").classList.contains("hidden"))closeOrderSuccess();
+});
 ["deptIn","nameIn"].forEach(id=>$(id).addEventListener("change",()=>{
   if(loadMineIntoDrafts(false)){myQty=Object.assign({},drafts[gid]||{});renderItems();renderCombined();}}));
 
@@ -1316,10 +1351,24 @@ function selftest(){
   const merged=computeMergedSummary(allGroups);
   const wang=merged.people.find(p=>p.name==="王小明");
   t("merged summary person total",!!wang&&wang.total===550&&wang.status==="部分繳費");
+  const _scrollIntoView=Element.prototype.scrollIntoView,_scrolledTo=[];
+  Element.prototype.scrollIntoView=function(){_scrolledTo.push(this.id||"");};
   $("submitBtn").click();
   t("success modal clear",!$("doneOverlay").classList.contains("hidden")&&
     $("doneDetail").textContent.indexOf("教務處")>-1&&$("doneDetail").textContent.indexOf("合併總金額")>-1);
+  t("submit returns to group switch with combined banner",
+    _scrolledTo.indexOf("groupSwitchCard")>-1&&
+    !$("orderSuccessBanner").classList.contains("hidden")&&
+    $("orderSuccessBanner").textContent.indexOf("訂單已送出")>-1&&
+    $("orderSuccessBanner").textContent.indexOf("$550")>-1&&
+    $("orderSuccessBanner").textContent.indexOf("點下方其他團購名稱可繼續買")>-1&&
+    $("doneCloseBtn").textContent.indexOf("繼續買")>-1);
   $("doneCloseBtn").click();
+  t("closing success stays at group switch",
+    $("doneOverlay").classList.contains("hidden")&&
+    _scrolledTo.filter(id=>id==="groupSwitchCard").length>=2&&
+    !$("orderSuccessBanner").classList.contains("hidden"));
+  Element.prototype.scrollIntoView=_scrollIntoView;
   t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1&&$("summaryBox").innerHTML.indexOf("跨團合併應付")>-1);
   t("only merged people table",$("summaryBox").innerHTML.indexOf("每人應付與繳費")===-1&&
     $("summaryBox").textContent.indexOf("未繳費：")===-1&&!!$("printMergedBtn"));
