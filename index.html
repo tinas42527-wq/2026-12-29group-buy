@@ -134,6 +134,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <button id="delGroupBtn" class="danger">刪除這個團購</button>
     <button id="changePwBtn" class="small">變更密碼</button>
     <button id="lockBtn" class="small">🔓 鎖定離開</button>
+    <label style="margin:0;font-size:14px"><input type="checkbox" id="queryOpenToggle" checked style="width:20px;height:20px;vertical-align:-4px"> 開放訂購者查詢訂單</label>
   </div>
 
   <label>團購標題</label><input id="fTitle" style="width:100%">
@@ -194,6 +195,20 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <p class="muted">數量填 0 就是不買；送出後還可以再改，重新送出會覆蓋舊訂單。</p>
 </section>
 
+
+<section id="queryCard" class="card">
+  <h2>查詢訂單</h2>
+  <div id="queryBody">
+    <div class="row">
+      <div><label for="qDept">處室</label><input id="qDept" style="width:140px" placeholder="例：教務處"></div>
+      <div style="flex:1;min-width:150px"><label for="qName">姓名</label><input id="qName" style="width:100%" placeholder="輸入姓名查自己，或留空看全部"></div>
+      <button id="queryBtn" class="primary" style="margin-top:22px">查詢</button>
+      <button id="queryAllBtn" style="margin-top:22px">看全部</button>
+    </div>
+    <div id="queryBox" style="margin-top:10px"></div>
+  </div>
+  <p id="queryClosed" class="muted hidden">管理者目前未開放查詢訂單。</p>
+</section>
 
 <p class="muted">提醒：連結不要公開貼到網路上，知道連結的人都能填單；管理者有密碼鎖，但雲端資料本身不是加密的。</p>
 <div id="selftestOut" class="card hidden"></div>
@@ -258,6 +273,7 @@ let itemImgs={}; // itemId -> compressed dataURL (editor state)
 let groupPhotos=[]; // editor state: group-level photos
 let lightIdx=0;
 let editorBaseline="",editorGid="",groupSavedAt=0,groupSaveFailed=false;
+let queryOpen=true; // admin toggle, default open
 
 function arr(v){ if(Array.isArray(v))return v.filter(x=>x!=null);
   if(v&&typeof v==="object")return Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]).filter(x=>x!=null);
@@ -335,6 +351,7 @@ async function loadAll(){
     if(MOCK){mockData();}
     else{
       index=(await dbGet("index"))||{};
+      queryOpen=(await dbGet("queryOpen").catch(()=>true))!==false;
       const ids=Object.keys(index);
       if(!gid||!index[gid])gid=ids[0]||"";
       const fetched=await Promise.all(ids.map(id=>dbGet("groups/"+id).then(g=>normGroup(g,id)).catch(()=>normGroup({},id))));
@@ -382,7 +399,7 @@ function render(){
   const wall=$("photoWall");wall.innerHTML="";
   if(group)group.photos.forEach((src,i)=>{const im=document.createElement("img");
     im.src=src;im.alt="團購照片"+(i+1);im.onclick=()=>openLight(i);wall.appendChild(im);});
-  renderItems();renderTeacher();renderCombined();
+  renderItems();renderTeacher();renderCombined();renderQuery();
 }
 function renderItems(){
   const box=$("itemList");box.innerHTML="";
@@ -485,6 +502,35 @@ $("lightClose").onclick=()=>$("lightbox").classList.add("hidden");
 $("lightPrev").onclick=()=>openLight(lightIdx-1);
 $("lightNext").onclick=()=>openLight(lightIdx+1);
 $("lightbox").addEventListener("click",e=>{if(e.target===$("lightbox"))$("lightbox").classList.add("hidden");});
+
+/* ---------- public order query ---------- */
+function renderQuery(){
+  const card=$("queryCard");if(!card)return;
+  const open=queryOpen||teacher;
+  $("queryBody").classList.toggle("hidden",!open);
+  $("queryClosed").classList.toggle("hidden",open);
+  if(!open){$("queryBox").innerHTML="";return;}
+  if(group&&gid)allGroups[gid]=group;
+  const qd=$("qDept").value.trim(),qn=$("qName").value.trim();
+  const merged=computeMergedSummary(allGroups);
+  const people=merged.people.filter(p=>(!qd||p.dept.indexOf(qd)>-1)&&(!qn||p.name.indexOf(qn)>-1));
+  if(!people.length){$("queryBox").innerHTML='<p class="muted">查不到訂單，請確認處室和姓名。</p>';return;}
+  let h="<div class='scrollx'><table><tr><th>處室</th><th>姓名</th><th>各團訂購內容</th><th class='num'>合併應付</th><th>繳費狀態</th></tr>";
+  people.forEach(p=>{h+="<tr><td>"+esc(p.dept)+"</td><td>"+esc(p.name)+"</td><td>"+
+    p.rows.map(r=>"<div><strong>"+esc(r.title)+"</strong>："+esc(r.content)+"（"+money(r.amount)+(r.paid?"，已繳":"")+"）</div>").join("")+
+    "</td><td class='num'><strong>"+money(p.total)+"</strong></td><td>"+esc(p.status)+"</td></tr>";});
+  $("queryBox").innerHTML=h+"</table></div>";
+}
+$("queryBtn").onclick=renderQuery;
+$("queryAllBtn").onclick=()=>{$("qDept").value="";$("qName").value="";renderQuery();};
+["qDept","qName"].forEach(id=>$(id).addEventListener("input",renderQuery));
+$("queryOpenToggle").onchange=async e=>{
+  const val=e.target.checked;queryOpen=val;renderQuery();
+  if(MOCK){setSave("ok","✓ 已儲存 "+nowT());return;}
+  setSave("busy","儲存中…");
+  try{await dbPut("queryOpen",val);setSave("ok","✓ 已儲存 "+nowT());}
+  catch(err){queryOpen=!val;e.target.checked=!val;renderQuery();setSave("bad","⚠ 查詢開關儲存失敗，請重試");}
+};
 
 /* ---------- order submit ---------- */
 function orderKey(dept,name){return encodeURIComponent(dept+"|"+name).replace(/%/g,"~");}
@@ -631,7 +677,7 @@ $("teacherBtn").onclick=async()=>{
   $("teacherBtn").textContent="🔒 管理者";
   openPw(teacherHash?"login":"setup");
 };
-$("lockBtn").onclick=()=>{teacher=false;$("teacherBtn").textContent="🔒 管理者";renderTeacher();};
+$("lockBtn").onclick=()=>{teacher=false;$("teacherBtn").textContent="🔒 管理者";renderTeacher();renderQuery();};
 $("changePwBtn").onclick=()=>openPw("change");
 async function compressImage(file){
   const url=URL.createObjectURL(file);
@@ -720,6 +766,7 @@ function renderTeacher(){
   const card=$("teacherCard");
   if(!teacher){card.classList.add("hidden");return;}
   card.classList.remove("hidden");
+  $("queryOpenToggle").checked=queryOpen;
   const noGroup=!group;
   $("teacherEmptyMsg").classList.toggle("hidden",!noGroup);
   ["toggleClosedBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn"].forEach(id=>{$(id).disabled=noGroup;});
@@ -765,10 +812,6 @@ function renderSummary(){
         '<input type="checkbox" class="mergedPaid" data-key="'+esc(p.key)+'" '+(p.status==="已繳清"?"checked":"")+' style="width:22px;height:22px"></td></tr>';
     });
     h+="</table></div>";
-    const unpaid=merged.people.map(p=>({dept:p.dept,name:p.name,
-      remain:p.rows.filter(r=>!r.paid).reduce((a,r)=>a+r.amount,0)})).filter(p=>p.remain>0);
-    if(unpaid.length)h+='<p class="warn">未繳費：'+unpaid.map(p=>esc(p.dept)+" "+esc(p.name)+"（"+money(p.remain)+"）").join("、")+"</p>";
-    else if(merged.people.length)h+='<p class="ok">全部繳清了 🎉</p>';
     h+="<p class='muted'>勾「合併繳費」會把這個人所有團購一起標記已繳；取消則全部標記未繳。</p>";
   }
   $("summaryBox").innerHTML=h;
@@ -965,13 +1008,22 @@ function selftest(){
   $("doneCloseBtn").click();
   t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1&&$("summaryBox").innerHTML.indexOf("跨團合併應付")>-1);
   t("only merged people table",$("summaryBox").innerHTML.indexOf("每人應付與繳費")===-1&&
-    $("summaryBox").textContent.indexOf("未繳費：")>-1&&!!$("printMergedBtn"));
+    $("summaryBox").textContent.indexOf("未繳費：")===-1&&!!$("printMergedBtn"));
   t("merged one row per person",merged.people.filter(p=>p.name==="王小明").length===1&&wang.rows.length===2&&wang.rows.every(r=>r.content));
   const _print=window.print;window.print=()=>{};
   $("printMergedBtn").click();window.print=_print;
   t("print list populated",$("printArea").textContent.indexOf("跨團合併清單")>-1&&
     $("printArea").textContent.indexOf("王小明")>-1&&$("printArea").textContent.indexOf("☐")>-1&&
     $("printArea").querySelectorAll("tbody tr").length===merged.people.length);
+  $("qDept").value="";$("qName").value="王小明";renderQuery();
+  t("query own order",$("queryBox").textContent.indexOf("王小明")>-1&&$("queryBox").textContent.indexOf("陳小華")===-1&&$("queryBox").textContent.indexOf("部分繳費")>-1);
+  $("qDept").value="學務處";$("qName").value="";renderQuery();
+  t("query others by dept",$("queryBox").textContent.indexOf("陳小華")>-1&&$("queryBox").textContent.indexOf("王小明")===-1);
+  $("queryAllBtn").click();
+  t("query browse all",$("queryBox").textContent.indexOf("王小明")>-1&&$("queryBox").textContent.indexOf("陳小華")>-1);
+  queryOpen=false;teacher=false;renderQuery();
+  t("query closed by admin",$("queryBody").classList.contains("hidden")&&!$("queryClosed").classList.contains("hidden"));
+  queryOpen=true;teacher=true;renderTeacher();renderQuery();
   t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
   const box=$("selftestOut");box.classList.remove("hidden");
   box.innerHTML="<h2>Selftest: "+pass+" pass / "+fail+" fail</h2><pre>"+esc(out.join("\n"))+"</pre>";
