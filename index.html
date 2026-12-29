@@ -35,6 +35,7 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .cap{flex:0 0 auto;height:36px;padding:0 17px;border-radius:999px;border:1px solid #b7cbdf;background:rgba(255,255,255,.92);font-size:14px;color:#2c3650}
 .cap.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;font-weight:700;box-shadow:0 4px 12px rgba(77,114,168,.25)}
 #multiHint{margin-top:8px;padding:10px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.6}
+#orderFixHint{margin:12px 0 0;padding:11px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf6ec 55%,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.65}
 #groupSwitchCard{scroll-margin-top:10px}
 .switchWrap{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:700;color:#2c3650;cursor:pointer}
 .switchWrap .switch{position:absolute;opacity:0;width:1px;height:1px}
@@ -256,12 +257,12 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <div id="photoWall" class="wall"></div>
   <div id="itemList"></div>
   <div id="combinedBox" aria-live="polite"></div>
+  <div id="orderFixHint">💡 訂錯不用擔心：用同一處室、姓名重新填正確數量再送出，就會覆蓋舊訂單；數量填 0 就是取消該品項。</div>
   <div class="totalbar">
     <span>本團小計</span><span class="amt" id="myTotal">$0</span>
     <span class="muted">合併總金額 <strong id="combinedTotal" style="color:#2b2f6b;font-size:18px">$0</strong></span>
     <button id="submitBtn" class="primary">送出訂單</button>
   </div>
-  <p class="muted">數量填 0 就是不買；送出後還可以再改，重新送出會覆蓋舊訂單。</p>
 </section>
 
 
