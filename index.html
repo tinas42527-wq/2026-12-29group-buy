@@ -26,6 +26,9 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .caps{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:thin}
 .cap{flex:0 0 auto;height:34px;padding:0 16px;border-radius:999px;border:1px solid #b9cbe0;background:#fff;font-size:14px}
 .cap.on{background:linear-gradient(120deg,#4a6fa5,#6b5ca5);color:#fff;border-color:#4a6fa5;font-weight:700}
+.cap .todo{display:inline-block;margin-left:6px;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:#fff3d6;border:1px solid #e8b84b;color:#8a5a00;vertical-align:1px}
+.cap.on .todo{background:#ffe9a8;border-color:#ffd35c;color:#6b4a00}
+#multiHint{margin-top:8px;padding:10px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.6}
 #saveCapsule{font-size:13px;padding:6px 12px;border-radius:999px;background:#e8f5e9;border:1px solid #a5d6a7;color:#2e6b34}
 #saveCapsule.bad{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
 #saveCapsule.busy{background:#fff8e1;border-color:#ecd28a;color:#7a5c00}
@@ -124,6 +127,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 
 <div class="card">
   <div class="row"><strong>團購：</strong><div class="caps" id="groupCaps" style="flex:1"></div></div>
+  <div id="multiHint" class="hidden">📣 本頁有多個團購，請點上方名稱逐一切換填單，金額會合併計算。還沒填的團購會標「未填」。</div>
   <div id="groupHead" style="margin-top:8px"></div>
 </div>
 
@@ -383,13 +387,27 @@ function isClosed(){ if(!group)return true; if(group.closed)return true;
   if(group.deadline&&Date.now()>new Date(group.deadline).getTime())return true; return false; }
 
 /* ---------- render ---------- */
-function render(){
-  const caps=$("groupCaps");caps.innerHTML="";
+function groupFilledByMe(id){
+  const qty=id===gid?myQty:(drafts[id]||{});
+  if(Object.keys(qty).some(k=>qty[k]>0))return true;
+  const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
+  if(dept&&name&&allGroups[id]){const f=findOrderEntry(allGroups[id],dept,name);
+    if(f&&Object.keys(f.order.qty||{}).some(k=>f.order.qty[k]>0))return true;}
+  return false;
+}
+function renderCaps(){
+  const caps=$("groupCaps");if(!caps)return;caps.innerHTML="";
   const ids=Object.keys(index);
+  const hint=$("multiHint");if(hint)hint.classList.toggle("hidden",ids.length<2);
   if(!ids.length)caps.innerHTML='<span class="muted">還沒有團購，管理者請按右上「管理者」新增。</span>';
   ids.forEach(id=>{const b=document.createElement("button");b.className="cap"+(id===gid?" on":"");
-    b.textContent=(index[id].title||"未命名")+(index[id].closed?"（已截止）":"");
+    const todo=ids.length>1&&!index[id].closed&&!groupFilledByMe(id);
+    b.innerHTML=esc(index[id].title||"未命名")+(index[id].closed?"（已截止）":"")+
+      (todo?'<span class="todo">未填</span>':"");
     b.onclick=()=>loadGroup(id);caps.appendChild(b);});
+}
+function render(){
+  renderCaps();
   const head=$("groupHead");
   if(group){
     head.innerHTML="<strong style='font-size:18px;color:#2b2f6b'>"+esc(group.title)+"</strong> "+
@@ -453,7 +471,7 @@ function combinedTotal(){return combinedRows().reduce((s,r)=>s+r.amount,0);}
 function renderCombined(){
   const box=$("combinedBox");if(!box)return;
   const rows=combinedRows(),total=rows.reduce((s,r)=>s+r.amount,0);
-  $("combinedTotal").textContent=money(total);
+  $("combinedTotal").textContent=money(total);renderCaps();
   if(Object.keys(index).length<2){box.innerHTML="合併總金額：<span class='grand'>"+money(total)+"</span>";return;}
   box.innerHTML="<strong>我的合併金額（跨團購）</strong>"+
     rows.map(r=>"<div>"+esc(r.title)+(r.current?"（本團）":"")+"："+money(r.amount)+
@@ -1028,6 +1046,18 @@ function selftest(){
   renderItems();
   t("product bar removed",!$("productBar"));
   t("summary no status column",$("summaryBox").textContent.indexOf("繳費狀態")===-1&&!!$("summaryBox").querySelector("input.mergedPaid"));
+  renderCaps();
+  t("multi group hint shown",!$("multiHint").classList.contains("hidden")&&
+    $("multiHint").textContent.indexOf("本頁有多個團購")>-1&&
+    $("multiHint").textContent.indexOf("金額會合併計算")>-1);
+  t("filled groups no todo badge",$("groupCaps").querySelectorAll(".todo").length===0);
+  const _dept=$("deptIn").value,_name=$("nameIn").value,_drafts=drafts,_myQty=myQty;
+  $("deptIn").value="";$("nameIn").value="";drafts={};myQty={};renderCaps();
+  t("unfilled groups todo badge",$("groupCaps").querySelectorAll(".todo").length===2);
+  const _index=index;index={g1:_index.g1};renderCaps();
+  t("single group hint hidden",$("multiHint").classList.contains("hidden")&&
+    $("groupCaps").querySelectorAll(".todo").length===0);
+  index=_index;$("deptIn").value=_dept;$("nameIn").value=_name;drafts=_drafts;myQty=_myQty;renderCaps();
   t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
   const box=$("selftestOut");box.classList.remove("hidden");
   box.innerHTML="<h2>Selftest: "+pass+" pass / "+fail+" fail</h2><pre>"+esc(out.join("\n"))+"</pre>";
