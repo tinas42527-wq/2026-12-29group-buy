@@ -29,6 +29,10 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 #saveCapsule{font-size:13px;padding:6px 12px;border-radius:999px;background:#e8f5e9;border:1px solid #a5d6a7;color:#2e6b34}
 #saveCapsule.bad{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
 #saveCapsule.busy{background:#fff8e1;border-color:#ecd28a;color:#7a5c00}
+#groupSaveStatus{font-size:13.5px;font-weight:700;padding:6px 12px;border-radius:999px;background:#e8f5e9;border:1px solid #a5d6a7;color:#2e6b34}
+#groupSaveStatus.dirty{background:#fff8e1;border-color:#ecd28a;color:#7a5c00}
+#groupSaveStatus.bad{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
+#groupSaveStatus.busy{background:#eef4fb;border-color:#b9cbe0;color:#2b2f6b}
 .item{display:flex;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px dashed #d8e2ee}
 .item:last-child{border-bottom:none}
 .item .info{flex:1 1 150px;min-width:0}
@@ -132,6 +136,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 
   <div class="row" style="margin-top:10px">
     <button id="saveGroupBtn" class="primary">儲存團購設定</button>
+    <span id="groupSaveStatus" aria-live="polite">尚未建立團購</span>
     <span class="muted">改品項價格會影響已填訂單金額，改前先想清楚。</span>
   </div>
 
@@ -234,6 +239,7 @@ let loadedKey="";
 let itemImgs={}; // itemId -> compressed dataURL (editor state)
 let groupPhotos=[]; // editor state: group-level photos
 let lightIdx=0;
+let editorBaseline="",editorGid="",groupSavedAt=0,groupSaveFailed=false;
 
 function arr(v){ if(Array.isArray(v))return v.filter(x=>x!=null);
   if(v&&typeof v==="object")return Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]).filter(x=>x!=null);
@@ -252,9 +258,36 @@ function normGroup(g,id){ g=g&&typeof g==="object"?g:{};
         desc:String(it.desc||it.description||it.detail||""),
         img:String(it.img||it.photo||it.image||"")};}),
     orders:(g.orders&&typeof g.orders==="object")?g.orders:{},
-    createdAt:g.createdAt||0}; }
+    createdAt:g.createdAt||0,updatedAt:g.updatedAt||0}; }
 function setSave(state,text){const c=$("saveCapsule");c.textContent=text;
   c.className=state==="bad"?"bad":state==="busy"?"busy":"";c.id="saveCapsule";}
+function savedTimeText(ts){if(!ts)return "";const d=new Date(ts),n=new Date();
+  const hm=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  return " "+(d.toDateString()===n.toDateString()?hm:(d.getMonth()+1)+"/"+d.getDate()+" "+hm);}
+function editorSnapshot(){
+  if(!group||editorGid!==gid&&!$("itemEditor").querySelector(".editcard"))return "";
+  const rows=[...$("itemEditor").querySelectorAll(".editcard")].map(r=>({
+    id:r.dataset.id,name:r.querySelector(".nm").value,spec:r.querySelector(".sp").value,
+    price:r.querySelector(".price").value,desc:r.querySelector(".desc").value,
+    img:itemImgs[r.dataset.id]||""}));
+  return JSON.stringify({title:$("fTitle").value,deadline:$("fDeadline").value,note:$("fNote").value,
+    items:rows,photos:groupPhotos});
+}
+function groupSettingsDirty(){return !!group&&editorGid===gid&&editorSnapshot()!==editorBaseline;}
+function setGroupSaveStatus(kind,text){const el=$("groupSaveStatus");if(!el)return;
+  el.textContent=text;el.className=kind==="ok"?"":kind;}
+function refreshGroupSaveStatus(){
+  if(!group){setGroupSaveStatus("dirty","尚未建立團購");return;}
+  if(groupSettingsDirty()){
+    if(groupSaveFailed)setGroupSaveStatus("bad","⚠ 儲存失敗，請檢查網路再按一次儲存");
+    else setGroupSaveStatus("dirty","● 有未儲存變更，請按儲存團購設定");
+  }else setGroupSaveStatus("ok","✓ 已儲存"+savedTimeText(groupSavedAt||group.updatedAt));
+}
+function markGroupDirty(){groupSaveFailed=false;refreshGroupSaveStatus();}
+function resetEditorBaseline(savedAt){
+  editorGid=gid;editorBaseline=editorSnapshot();
+  groupSavedAt=savedAt||(group&&group.updatedAt)||0;groupSaveFailed=false;refreshGroupSaveStatus();
+}
 async function dbGet(path){const r=await fetch(DB+"/"+ROOT+"/"+path+".json");if(!r.ok)throw new Error(r.status);return r.json();}
 async function dbPut(path,val){const r=await fetch(DB+"/"+ROOT+"/"+path+".json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(val)});
   if(!r.ok)throw new Error(r.status);return r.json();}
@@ -270,7 +303,7 @@ function mockData(){
     {id:"a",name:"便當",spec:"雞腿",price:90,desc:"現做熱便當，附湯與水果。",img:"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90'%3E%3Crect width='120' height='90' fill='%23f2c879'/%3E%3Ccircle cx='60' cy='45' r='26' fill='%23c96f4a'/%3E%3C/svg%3E"},
     {id:"b",name:"飲料",spec:"紅茶",price:30,desc:"微糖去冰。"},
     {id:"c",name:"帽子",spec:"藍色",price:150}],
-    photos:["data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150'%3E%3Crect width='200' height='150' fill='%23a8d8b9'/%3E%3C/svg%3E","data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150'%3E%3Crect width='200' height='150' fill='%23a8c8e8'/%3E%3C/svg%3E"],orders:{"k1":{dept:"教務處",name:"王小明",qty:{a:1,b:2},paid:true},"k2":{dept:"學務處",name:"陳小華",qty:{a:1,c:1},paid:false}}},"g1");
+    photos:["data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150'%3E%3Crect width='200' height='150' fill='%23a8d8b9'/%3E%3C/svg%3E","data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150'%3E%3Crect width='200' height='150' fill='%23a8c8e8'/%3E%3C/svg%3E"],orders:{"k1":{dept:"教務處",name:"王小明",qty:{a:1,b:2},paid:true},"k2":{dept:"學務處",name:"陳小華",qty:{a:1,c:1},paid:false}},updatedAt:Date.now()},"g1");
   allGroups={g1:group,g2:normGroup({title:"畢業紀念冊",items:[
     {id:"d",name:"紀念冊",spec:"精裝",price:300},{id:"e",name:"加洗照片",spec:"",price:50}],
     orders:{"k1":{dept:"教務處",name:"王小明",qty:{d:1,e:2},paid:false}}},"g2")};
@@ -296,6 +329,7 @@ async function loadAll(){
   render();
 }
 async function loadGroup(id){
+  if(teacher&&groupSettingsDirty()&&!confirm("團購設定有未儲存變更，離開會遺失。確定不儲存就切換／重新整理？"))return;
   if(gid)drafts[gid]=Object.assign({},myQty);
   gid=id;loadedKey="";
   setSave("busy","載入中…");
@@ -612,13 +646,13 @@ function itemRow(it){
   const thumbBox=div.querySelector(".thumbBox"),msg=div.querySelector(".photoMsg");
   const showThumb=()=>{thumbBox.innerHTML=itemImgs[it.id]?'<img class="thumb" alt="" src="'+esc(itemImgs[it.id])+'">':"";};
   showThumb();
-  div.querySelector(".del").onclick=()=>{delete itemImgs[it.id];div.remove();};
-  div.querySelector(".rmPhoto").onclick=()=>{delete itemImgs[it.id];showThumb();msg.textContent="已移除照片，儲存後生效。";};
+  div.querySelector(".del").onclick=()=>{delete itemImgs[it.id];div.remove();markGroupDirty();};
+  div.querySelector(".rmPhoto").onclick=()=>{delete itemImgs[it.id];showThumb();msg.textContent="已移除照片，儲存後生效。";markGroupDirty();};
   div.querySelector(".photoIn").onchange=async e=>{
     const f=e.target.files[0];if(!f)return;
     msg.textContent="照片處理中…";
     try{const out=await compressImage(f);itemImgs[it.id]=out;showThumb();
-      msg.textContent="照片已加入（約 "+Math.round(out.length*3/4/1024)+" KB），按儲存團購設定生效。";}
+      msg.textContent="照片已加入（約 "+Math.round(out.length*3/4/1024)+" KB），按儲存團購設定生效。";markGroupDirty();}
     catch(err){msg.textContent="照片讀取失敗，請換一張。";}
     e.target.value="";
   };
@@ -632,7 +666,7 @@ $("addItemBtn").onclick=async()=>{
     return;
   }
   const row=itemRow({id:"i"+Date.now().toString(36)+Math.floor(Math.random()*999),name:"",spec:"",price:"",desc:"",img:""});
-  $("itemEditor").appendChild(row);
+  $("itemEditor").appendChild(row);markGroupDirty();
   row.scrollIntoView({behavior:"smooth",block:"center"});
   row.querySelector(".nm").focus();
 };
@@ -650,7 +684,7 @@ function renderGroupPhotoEditor(){
         if(j<0||j>=groupPhotos.length)return;
         [groupPhotos[i],groupPhotos[j]]=[groupPhotos[j],groupPhotos[i]];}
       renderGroupPhotoEditor();
-      $("groupPhotoMsg").textContent="已調整，按儲存團購設定生效。";});
+      $("groupPhotoMsg").textContent="已調整，按儲存團購設定生效。";markGroupDirty();});
     box.appendChild(d);});
 }
 $("groupPhotoIn").onchange=async e=>{
@@ -659,7 +693,7 @@ $("groupPhotoIn").onchange=async e=>{
   for(const f of files){msg.textContent="照片處理中…（"+(ok+1)+"／"+files.length+"）";
     try{groupPhotos.push(await compressImage(f));ok++;}catch(err){}}
   renderGroupPhotoEditor();
-  msg.textContent="已加入 "+ok+" 張照片，按儲存團購設定生效。";
+  msg.textContent="已加入 "+ok+" 張照片，按儲存團購設定生效。";if(ok)markGroupDirty();
   e.target.value="";
 };
 function renderTeacher(){
@@ -669,17 +703,21 @@ function renderTeacher(){
   const noGroup=!group;
   $("teacherEmptyMsg").classList.toggle("hidden",!noGroup);
   ["toggleClosedBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn"].forEach(id=>{$(id).disabled=noGroup;});
-  if(noGroup){$("summaryBox").innerHTML="";
+  if(noGroup){setGroupSaveStatus("dirty","尚未建立團購");$("summaryBox").innerHTML="";
     $("itemEditor").innerHTML='<p class="muted">先按上方「＋ 新增團購」（或直接按下方「＋ 加品項」），就會出現品項卡，可填名稱、說明並加照片。</p>';
     return;}
+  if(renderTeacher._filled===gid&&groupSettingsDirty()){
+    refreshGroupSaveStatus();renderSummary();return; // don't clobber unsaved edits
+  }
   if(document.activeElement&&card.contains(document.activeElement)&&
      ["INPUT","TEXTAREA"].includes(document.activeElement.tagName)&&renderTeacher._filled===gid){
-    renderSummary();return; // don't clobber typing
+    refreshGroupSaveStatus();renderSummary();return; // don't clobber typing
   }
   renderTeacher._filled=gid;
   $("fTitle").value=group.title;$("fDeadline").value=group.deadline||"";$("fNote").value=group.note||"";
   groupPhotos=group.photos.slice();renderGroupPhotoEditor();
   itemImgs={};const ed=$("itemEditor");ed.innerHTML="";group.items.forEach(it=>ed.appendChild(itemRow(it)));
+  resetEditorBaseline(group.updatedAt);
   $("toggleClosedBtn").textContent=group.closed?"重新開放填單":"截止填單";
   const link=location.origin+location.pathname+"?g="+encodeURIComponent(gid);
   $("shareLink").value=link;
@@ -770,24 +808,33 @@ async function saveGroup(){
     const nm=$("itemEditor").querySelector(".nm");if(nm){nm.scrollIntoView({behavior:"smooth",block:"center"});nm.focus();}return;}
   const zero=ed.items.find(it=>!(it.price>0));
   if(zero&&!confirm("「"+zero.name+"」價格是 0，同仁會看到價格待定。確定儲存？"))return;
-  const data=Object.assign({},group,ed);
-  group=normGroup(data,gid);allGroups[gid]=group;index[gid]={title:group.title,deadline:group.deadline,closed:group.closed};
-  setSave("busy","儲存中…");
-  if(MOCK){setSave("ok","✓ 已儲存 "+nowT());renderTeacher._filled="";render();return;}
+  const savedAt=Date.now();
+  const next=normGroup(Object.assign({},group,ed,{updatedAt:savedAt}),gid);
+  const nextIndex={title:next.title,deadline:next.deadline,closed:next.closed};
+  setSave("busy","儲存中…");setGroupSaveStatus("busy","儲存中…");
+  if(MOCK){group=next;allGroups[gid]=group;index[gid]=nextIndex;
+    setSave("ok","✓ 已儲存 "+nowT());resetEditorBaseline(savedAt);
+    renderTeacher._filled="";render();return;}
   try{
-    await dbPatch("groups/"+gid,{title:group.title,deadline:group.deadline,note:group.note,closed:group.closed,
-      items:group.items,photos:group.photos,createdAt:group.createdAt}); // PATCH: never clobber orders
-    await dbPut("index/"+gid,index[gid]);
-    setSave("ok","✓ 已儲存 "+nowT());
-  }catch(e){setSave("bad","⚠ 儲存失敗，請檢查網路再按一次儲存");}
+    await dbPatch("groups/"+gid,{title:next.title,deadline:next.deadline,note:next.note,closed:next.closed,
+      items:next.items,photos:next.photos,createdAt:next.createdAt,updatedAt:savedAt}); // PATCH: never clobber orders
+    await dbPut("index/"+gid,nextIndex);
+    group=next;allGroups[gid]=group;index[gid]=nextIndex;
+    setSave("ok","✓ 已儲存 "+nowT());resetEditorBaseline(savedAt);
+  }catch(e){groupSaveFailed=true;
+    setSave("bad","⚠ 儲存失敗，請檢查網路再按一次儲存");refreshGroupSaveStatus();return;}
   renderTeacher._filled="";render();
 }
 $("saveGroupBtn").onclick=saveGroup;
+["fTitle","fDeadline","fNote"].forEach(id=>$(id).addEventListener("input",markGroupDirty));
+$("itemEditor").addEventListener("input",markGroupDirty);
+$("itemEditor").addEventListener("change",markGroupDirty);
+window.addEventListener("beforeunload",e=>{if(teacher&&groupSettingsDirty()){e.preventDefault();e.returnValue="";}});
 async function createGroup(){
   const title=prompt("新團購標題：","新團購");if(title==null)return false;
   const id="g"+Date.now().toString(36);
   const g={title:title.trim()||"新團購",deadline:"",note:"",closed:false,
-    items:[{id:"i1",name:title.trim()||"新團購",spec:"",price:0,desc:"",img:""}],photos:[],orders:{},createdAt:Date.now()};
+    items:[{id:"i1",name:title.trim()||"新團購",spec:"",price:0,desc:"",img:""}],photos:[],orders:{},createdAt:Date.now(),updatedAt:Date.now()};
   index[id]={title:g.title,deadline:"",closed:false};
   if(!MOCK){setSave("busy","儲存中…");
     try{await dbPut("groups/"+id,g);await dbPut("index/"+id,index[id]);setSave("ok","✓ 已儲存 "+nowT());}
@@ -798,11 +845,14 @@ async function createGroup(){
 }
 $("newGroupBtn").onclick=()=>createGroup();
 $("toggleClosedBtn").onclick=async()=>{
-  group.closed=!group.closed;index[gid].closed=group.closed;
+  const wasDirty=groupSettingsDirty(),savedAt=Date.now(),oldUpdatedAt=group.updatedAt;
+  group.closed=!group.closed;group.updatedAt=savedAt;index[gid].closed=group.closed;
   if(!MOCK){setSave("busy","儲存中…");
-    try{await dbPut("groups/"+gid+"/closed",group.closed);await dbPut("index/"+gid+"/closed",group.closed);
+    try{await dbPut("groups/"+gid+"/closed",group.closed);await dbPut("groups/"+gid+"/updatedAt",savedAt);
+      await dbPut("index/"+gid+"/closed",group.closed);
       setSave("ok","✓ 已儲存 "+nowT());}
-    catch(e){setSave("bad","⚠ 儲存失敗");group.closed=!group.closed;index[gid].closed=group.closed;}}
+    catch(e){setSave("bad","⚠ 儲存失敗");group.closed=!group.closed;group.updatedAt=oldUpdatedAt;index[gid].closed=group.closed;}}
+  if(!wasDirty)groupSavedAt=group.updatedAt;
   renderTeacher._filled="";render();
 };
 $("delGroupBtn").onclick=async()=>{
@@ -867,6 +917,12 @@ function selftest(){
   t("add item enabled with no group",!$("addItemBtn").disabled&&$("itemEditor").textContent.indexOf("加品項")>-1);
   group=savedGroup;renderTeacher._filled="";renderTeacher();
   t("editor desc+photo inputs",!!$("itemEditor").querySelector("textarea.desc")&&!!$("itemEditor").querySelector("input.photoIn"));
+  t("group save status saved with time",$("groupSaveStatus").textContent.indexOf("✓ 已儲存 ")===0);
+  const price0=$("itemEditor").querySelector(".editcard .price"),oldPrice=price0.value;
+  price0.value="95";price0.dispatchEvent(new Event("input",{bubbles:true}));
+  t("group save status dirty on price edit",$("groupSaveStatus").textContent.indexOf("有未儲存變更")>-1);
+  price0.value=oldPrice;price0.dispatchEvent(new Event("input",{bubbles:true}));
+  t("group save status back to saved",$("groupSaveStatus").textContent.indexOf("✓ 已儲存")===0);
   const row0=$("itemEditor").querySelector(".editcard");
   row0.querySelector(".desc").value="測試說明";
   t("readEditor keeps desc+img",readEditor().items[0].desc==="測試說明"&&readEditor().items[0].img.indexOf("data:image")===0);
