@@ -26,8 +26,6 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .caps{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:thin}
 .cap{flex:0 0 auto;height:34px;padding:0 16px;border-radius:999px;border:1px solid #b9cbe0;background:#fff;font-size:14px}
 .cap.on{background:linear-gradient(120deg,#4a6fa5,#6b5ca5);color:#fff;border-color:#4a6fa5;font-weight:700}
-.cap .todo{display:inline-block;margin-left:6px;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:#fff3d6;border:1px solid #e8b84b;color:#8a5a00;vertical-align:1px}
-.cap.on .todo{background:#ffe9a8;border-color:#ffd35c;color:#6b4a00}
 #multiHint{margin-top:8px;padding:10px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.6}
 #saveCapsule{font-size:13px;padding:6px 12px;border-radius:999px;background:#e8f5e9;border:1px solid #a5d6a7;color:#2e6b34}
 #saveCapsule.bad{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
@@ -132,7 +130,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 
 <div class="card">
   <div class="row"><strong>團購：</strong><div class="caps" id="groupCaps" style="flex:1"></div></div>
-  <div id="multiHint" class="hidden">📣 本頁有多個團購，請點上方名稱逐一切換填單，金額會合併計算。還沒填的團購會標「未填」。</div>
+  <div id="multiHint" class="hidden">📣 本頁有多個團購，請點上方名稱逐一切換填單，金額會合併計算。</div>
   <div id="groupHead" style="margin-top:8px"></div>
 </div>
 
@@ -141,7 +139,8 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <div class="row">
     <button id="newGroupBtn" class="primary">＋ 新增團購</button>
     <button id="toggleClosedBtn">截止／重新開放</button>
-    <button id="delGroupBtn" class="danger">刪除這個團購</button>
+    <button id="clearOrdersBtn" class="danger">清空本團訂單（保留商品）</button>
+    <button id="delGroupBtn" class="danger">刪除這個團購（連商品一起刪）</button>
     <button id="changePwBtn" class="small">變更密碼</button>
     <button id="lockBtn" class="small">🔓 鎖定離開</button>
     <label style="margin:0;font-size:14px"><input type="checkbox" id="queryOpenToggle" checked style="width:20px;height:20px;vertical-align:-4px"> 開放訂購者查詢訂單</label>
@@ -393,23 +392,13 @@ function isClosed(){ if(!group)return true; if(group.closed)return true;
   if(group.deadline&&Date.now()>new Date(group.deadline).getTime())return true; return false; }
 
 /* ---------- render ---------- */
-function groupFilledByMe(id){
-  const qty=id===gid?myQty:(drafts[id]||{});
-  if(Object.keys(qty).some(k=>qty[k]>0))return true;
-  const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
-  if(dept&&name&&allGroups[id]){const f=findOrderEntry(allGroups[id],dept,name);
-    if(f&&Object.keys(f.order.qty||{}).some(k=>f.order.qty[k]>0))return true;}
-  return false;
-}
 function renderCaps(){
   const caps=$("groupCaps");if(!caps)return;caps.innerHTML="";
   const ids=Object.keys(index);
   const hint=$("multiHint");if(hint)hint.classList.toggle("hidden",ids.length<2);
   if(!ids.length)caps.innerHTML='<span class="muted">還沒有團購，管理者請按右上「管理者」新增。</span>';
   ids.forEach(id=>{const b=document.createElement("button");b.className="cap"+(id===gid?" on":"");
-    const todo=ids.length>1&&!index[id].closed&&!groupFilledByMe(id);
-    b.innerHTML=esc(index[id].title||"未命名")+(index[id].closed?"（已截止）":"")+
-      (todo?'<span class="todo">未填</span>':"");
+    b.innerHTML=esc(index[id].title||"未命名")+(index[id].closed?"（已截止）":"");
     b.onclick=()=>loadGroup(id);caps.appendChild(b);});
 }
 function render(){
@@ -860,7 +849,8 @@ function renderTeacher(){
   $("queryOpenToggle").checked=queryOpen;
   const noGroup=!group;
   $("teacherEmptyMsg").classList.toggle("hidden",!noGroup);
-  ["toggleClosedBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn"].forEach(id=>{$(id).disabled=noGroup;});
+  ["toggleClosedBtn","clearOrdersBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn"].forEach(id=>{$(id).disabled=noGroup;});
+  if(group)$("clearOrdersBtn").disabled=!Object.keys(group.orders||{}).length;
   if(noGroup){setGroupSaveStatus("dirty","尚未建立團購");$("summaryBox").innerHTML="";
     $("itemEditor").innerHTML='<p class="muted">先按上方「＋ 新增團購」（或直接按下方「＋ 加品項」），就會出現品項卡，可填名稱、說明並加照片。</p>';
     return;}
@@ -1007,8 +997,24 @@ $("toggleClosedBtn").onclick=async()=>{
   if(!wasDirty)groupSavedAt=group.updatedAt;
   renderTeacher._filled="";render();
 };
+$("clearOrdersBtn").onclick=async()=>{
+  if(!group)return;
+  const count=Object.keys(group.orders||{}).length;
+  if(!count){alert("「"+group.title+"」目前沒有訂單，不用清空。");return;}
+  if(!confirm("確定清空「"+group.title+"」的 "+count+" 筆訂單？\n\n商品設定（名稱、價格、限量、說明、照片）會保留，只刪除訂單與繳費紀錄，彙總歸零、限量剩餘恢復。不能復原。"))return;
+  if(!MOCK){setSave("busy","清空訂單中…");
+    try{await dbPut("groups/"+gid+"/orders",null);}
+    catch(e){setSave("bad","⚠ 清空失敗，請檢查網路再試一次");alert("清空失敗，訂單還在，請檢查網路再試一次。");return;}}
+  group.orders={};allGroups[gid]=group;
+  drafts[gid]={};delete dirtyDrafts[gid];myQty={};
+  try{const q=JSON.parse(localStorage.getItem(queueKey())||"[]")
+    .filter(job=>!(job.path||"").startsWith("groups/"+gid+"/orders/"));
+    localStorage.setItem(queueKey(),JSON.stringify(q));}catch(e){}
+  setSave("ok","✓ 已清空本團訂單 "+nowT());
+  render();
+};
 $("delGroupBtn").onclick=async()=>{
-  if(!confirm("確定刪除「"+group.title+"」？訂單也會一起消失，不能復原。"))return;
+  if(!confirm("確定刪除「"+group.title+"」？商品設定和訂單會一起消失，不能復原。\n\n只想清訂單、保留商品，請按「清空本團訂單（保留商品）」。"))return;
   if(!MOCK){try{await dbPut("groups/"+gid,null);await dbPut("index/"+gid,null);}
     catch(e){alert("刪除失敗，請檢查網路。");return;}}
   delete allGroups[gid];delete drafts[gid];delete index[gid];gid=Object.keys(index)[0]||"";group=null;renderTeacher._filled="";
@@ -1124,13 +1130,12 @@ function selftest(){
   t("multi group hint shown",!$("multiHint").classList.contains("hidden")&&
     $("multiHint").textContent.indexOf("本頁有多個團購")>-1&&
     $("multiHint").textContent.indexOf("金額會合併計算")>-1);
-  t("filled groups no todo badge",$("groupCaps").querySelectorAll(".todo").length===0);
+  t("no todo badge on capsules",$("groupCaps").textContent.indexOf("未填")===-1&&$("multiHint").textContent.indexOf("未填")===-1);
   const _dept=$("deptIn").value,_name=$("nameIn").value,_drafts=drafts,_myQty=myQty;
   $("deptIn").value="";$("nameIn").value="";drafts={};myQty={};renderCaps();
-  t("unfilled groups todo badge",$("groupCaps").querySelectorAll(".todo").length===2);
+  t("unfilled groups no todo badge",$("groupCaps").textContent.indexOf("未填")===-1);
   const _index=index;index={g1:_index.g1};renderCaps();
-  t("single group hint hidden",$("multiHint").classList.contains("hidden")&&
-    $("groupCaps").querySelectorAll(".todo").length===0);
+t("single group hint hidden",$("multiHint").classList.contains("hidden"));
   index=_index;$("deptIn").value=_dept;$("nameIn").value=_name;drafts=_drafts;myQty=_myQty;renderCaps();
   // limit tests (mock: a limit3 ordered2, b limit2 ordered2 sold out, c unlimited)
   group.orders={"k1":{dept:"教務處",name:"王小明",qty:{a:1,b:2},paid:true},"k2":{dept:"學務處",name:"陳小華",qty:{a:1,c:1},paid:false}};
@@ -1171,6 +1176,18 @@ function selftest(){
   t("readEditor keeps limit",readEditor().items[0].limit===5);
   limInput.value="3";
   t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
+  t("clear orders button labeled",!!$("clearOrdersBtn")&&$("clearOrdersBtn").textContent.indexOf("保留商品")>-1&&
+    $("delGroupBtn").textContent.indexOf("連商品一起刪")>-1&&!$("clearOrdersBtn").disabled);
+  const itemsBefore=JSON.stringify(group.items),otherOrders=JSON.stringify(allGroups.g2.orders);
+  const _confirm=window.confirm;window.confirm=()=>true;
+  $("clearOrdersBtn").click();window.confirm=_confirm;
+  const clearedSummary=computeSummary(group);
+  t("clear orders empties orders",Object.keys(group.orders).length===0&&clearedSummary.grand===0&&clearedSummary.people.length===0);
+  t("clear orders keeps items",JSON.stringify(group.items)===itemsBefore&&group.items.length===3);
+  t("clear orders restores limit",itemLimitInfo(group,group.items[0],"","").remaining===3&&
+    itemLimitInfo(group,group.items[1],"","").remaining===2);
+  t("clear orders keeps other groups",JSON.stringify(allGroups.g2.orders)===otherOrders);
+  t("clear orders button disabled when empty",$("clearOrdersBtn").disabled);
   const box=$("selftestOut");box.classList.remove("hidden");
   box.innerHTML="<h2>Selftest: "+pass+" pass / "+fail+" fail</h2><pre>"+esc(out.join("\n"))+"</pre>";
   document.title="SELFTEST "+pass+"/"+(pass+fail);
