@@ -56,6 +56,20 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .stepper button{width:40px;height:40px;padding:0;font-size:20px;border-radius:12px}
 .stepper input{width:58px;text-align:center;font-size:17px;padding:8px 2px}
 .subtotal{width:76px;text-align:right;font-weight:700;color:#2e6b34}
+#productBar{position:sticky;top:8px;z-index:60;background:rgba(255,255,255,.97);border:1.5px solid #b9cbe0;
+border-radius:14px;padding:8px 10px;margin:10px 0;box-shadow:0 4px 14px rgba(60,80,140,.14)}
+#productBar .pbtitle{font-size:13px;font-weight:800;color:#2b2f6b;margin:0 2px 6px}
+#productBar .pbrow{display:flex;gap:8px;overflow-x:auto;padding:2px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.pchip{flex:0 0 auto;display:flex;align-items:center;gap:8px;height:auto;min-height:48px;padding:5px 12px 5px 6px;
+border-radius:12px;text-align:left;background:linear-gradient(180deg,#fff,#eef6f1)}
+.pchip img{width:38px;height:38px;object-fit:contain;border-radius:8px;background:#f4f8fc;border:1px solid #d8e2ee;flex:0 0 auto}
+.pchip .pn{font-weight:700;font-size:14px;color:#26324d;white-space:nowrap}
+.pchip .ps{font-size:12.5px;color:#5a6a86;white-space:nowrap}
+.pchip .pp{font-size:13px;font-weight:800;color:#2e6b34;white-space:nowrap}
+.pchip .pq{font-size:12px;font-weight:800;color:#fff;background:linear-gradient(120deg,#7fc98a,#5aa7d6);
+border-radius:999px;padding:2px 8px;white-space:nowrap}
+.item{scroll-margin-top:110px}
+.item.flash{background:#fff8e1;border-radius:12px;transition:background .3s}
 .totalbar{position:sticky;bottom:0;background:rgba(255,255,255,.96);border-top:2px solid #b9cbe0;
 padding:12px 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .totalbar .amt{font-size:22px;font-weight:800;color:#2b2f6b;flex:1}
@@ -184,6 +198,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <button id="loadMineBtn" style="margin-top:22px">讀取我的訂單</button>
   </div>
   <p id="mineMsg" class="muted"></p>
+  <div id="productBar" class="hidden" aria-label="本團所有商品"></div>
   <div id="photoWall" class="wall"></div>
   <div id="itemList"></div>
   <div id="combinedBox" aria-live="polite"></div>
@@ -403,10 +418,10 @@ function render(){
 }
 function renderItems(){
   const box=$("itemList");box.innerHTML="";
-  if(!group){box.innerHTML='<p class="muted">目前沒有可填的團購。</p>';$("myTotal").textContent="$0";return;}
+  if(!group){box.innerHTML='<p class="muted">目前沒有可填的團購。</p>';$("myTotal").textContent="$0";renderProductBar();return;}
   group.items.forEach(it=>{
     const q=myQty[it.id]||0;
-    const div=document.createElement("div");div.className="item";
+    const div=document.createElement("div");div.className="item";div.id="item-"+it.id;
     div.innerHTML=(it.img?'<img class="photo" alt="" src="'+esc(it.img)+'">':"")+
       '<div class="info"><div class="name">'+esc(it.name)+'</div>'+
       (it.spec?'<div class="spec">'+esc(it.spec)+"</div>":"")+
@@ -418,14 +433,36 @@ function renderItems(){
       '<div class="subtotal">'+money(q*it.price)+"</div>";
     const input=div.querySelector("input");
     const set=v=>{v=Math.max(0,Math.min(999,parseInt(v)||0));myQty[it.id]=v;drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;input.value=v;
-      div.querySelector(".subtotal").textContent=money(v*it.price);updateTotal();};
+      div.querySelector(".subtotal").textContent=money(v*it.price);updateTotal();renderProductBar();};
     div.querySelectorAll("button").forEach(b=>b.onclick=()=>set((myQty[it.id]||0)+(b.dataset.act==="+"?1:-1)));
     input.onchange=()=>set(input.value);
     box.appendChild(div);
   });
-  updateTotal();
+  updateTotal();renderProductBar();
   $("submitBtn").disabled=isClosed();
   $("submitBtn").textContent=isClosed()?"已截止":"送出訂單";
+}
+function renderProductBar(){
+  const bar=$("productBar");if(!bar)return;
+  if(!group||!group.items.length){bar.classList.add("hidden");bar.innerHTML="";return;}
+  bar.classList.remove("hidden");
+  bar.innerHTML='<p class="pbtitle">🧾 本團商品（點商品跳到填數量）</p><div class="pbrow">'+
+    group.items.map(it=>{
+      const q=myQty[it.id]||0;
+      return '<button type="button" class="pchip" data-item="'+esc(it.id)+'">'+
+        (it.img?'<img alt="" src="'+esc(it.img)+'">':"")+
+        '<span><span class="pn">'+esc(it.name)+'</span>'+
+        (it.spec?' <span class="ps">'+esc(it.spec)+"</span>":"")+
+        '<br><span class="pp">'+(it.price>0?money(it.price):"價格待定")+"</span></span>"+
+        (q>0?'<span class="pq">已選 ×'+q+"</span>":"")+"</button>";
+    }).join("")+"</div>";
+  bar.querySelectorAll(".pchip").forEach(ch=>ch.onclick=()=>{
+    const el=document.getElementById("item-"+ch.dataset.item);
+    if(!el)return;
+    el.scrollIntoView({behavior:"smooth",block:"start"});
+    el.classList.add("flash");setTimeout(()=>el.classList.remove("flash"),1200);
+    const inp=el.querySelector(".stepper input");if(inp)setTimeout(()=>inp.focus({preventScroll:true}),450);
+  });
 }
 function myAmount(){ if(!group)return 0;
   return group.items.reduce((s,it)=>s+(myQty[it.id]||0)*it.price,0); }
@@ -1024,6 +1061,14 @@ function selftest(){
   queryOpen=false;teacher=false;renderQuery();
   t("query closed by admin",$("queryBody").classList.contains("hidden")&&!$("queryClosed").classList.contains("hidden"));
   queryOpen=true;teacher=true;renderTeacher();renderQuery();
+  renderItems();
+  t("product bar lists all items",!$("productBar").classList.contains("hidden")&&
+    $("productBar").querySelectorAll(".pchip").length===group.items.length&&
+    $("productBar").textContent.indexOf("本團商品")>-1&&
+    group.items.every(it=>$("productBar").textContent.indexOf(it.name)>-1));
+  t("product bar sticky",getComputedStyle($("productBar")).position==="sticky");
+  t("product bar thumb+price",$("productBar").querySelectorAll("img").length>=1&&
+    $("productBar").textContent.indexOf("$90")>-1);
   t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
   const box=$("selftestOut");box.classList.remove("hidden");
   box.innerHTML="<h2>Selftest: "+pass+" pass / "+fail+" fail</h2><pre>"+esc(out.join("\n"))+"</pre>";
