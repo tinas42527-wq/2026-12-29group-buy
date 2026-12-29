@@ -437,9 +437,10 @@ function itemRow(it){
     '<input class="sp" placeholder="規格（可空）" value="'+esc(it.spec)+'">'+
     '<input class="price" inputmode="numeric" placeholder="價格" value="'+(it.price||"")+'">'+
     '<button class="small del" type="button">刪除品項</button></div>'+
-    '<textarea class="desc" placeholder="產品敘述（成分、口味、保存方式等，可空）">'+esc(it.desc||"")+'</textarea>'+
+    '<label style="margin:6px 0 2px">品項說明</label>'+
+    '<textarea class="desc" placeholder="產品說明（成分、口味、保存方式等，可空）">'+esc(it.desc||"")+'</textarea>'+
     '<div class="row" style="margin-top:6px"><span class="thumbBox"></span>'+
-    '<label class="small" style="margin:0">照片 <input type="file" class="photoIn" accept="image/*"></label>'+
+    '<label class="small" style="margin:0;font-size:14px">📷 加照片 <input type="file" class="photoIn" accept="image/*"></label>'+
     '<button class="small rmPhoto" type="button">移除照片</button>'+
     '<span class="muted photoMsg"></span></div>';
   const thumbBox=div.querySelector(".thumbBox"),msg=div.querySelector(".photoMsg");
@@ -457,15 +458,28 @@ function itemRow(it){
   };
   return div;
 }
-$("addItemBtn").onclick=()=>$("itemEditor").appendChild(itemRow({id:"i"+Date.now().toString(36)+Math.floor(Math.random()*999),name:"",spec:"",price:"",desc:"",img:""}));
+$("addItemBtn").onclick=async()=>{
+  if(!group){ // no group yet: create one first, its first item card is ready for desc/photo
+    if(!await createGroup())return;
+    const first=$("itemEditor").querySelector(".editcard .nm");
+    if(first){first.scrollIntoView({behavior:"smooth",block:"center"});first.focus();}
+    return;
+  }
+  const row=itemRow({id:"i"+Date.now().toString(36)+Math.floor(Math.random()*999),name:"",spec:"",price:"",desc:"",img:""});
+  $("itemEditor").appendChild(row);
+  row.scrollIntoView({behavior:"smooth",block:"center"});
+  row.querySelector(".nm").focus();
+};
 function renderTeacher(){
   const card=$("teacherCard");
   if(!teacher){card.classList.add("hidden");return;}
   card.classList.remove("hidden");
   const noGroup=!group;
   $("teacherEmptyMsg").classList.toggle("hidden",!noGroup);
-  ["toggleClosedBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn","addItemBtn"].forEach(id=>{$(id).disabled=noGroup;});
-  if(noGroup){$("summaryBox").innerHTML="";$("itemEditor").innerHTML="";return;}
+  ["toggleClosedBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn"].forEach(id=>{$(id).disabled=noGroup;});
+  if(noGroup){$("summaryBox").innerHTML="";
+    $("itemEditor").innerHTML='<p class="muted">先按上方「＋ 新增團購」（或直接按下方「＋ 加品項」），就會出現品項卡，可填名稱、說明並加照片。</p>';
+    return;}
   if(document.activeElement&&card.contains(document.activeElement)&&
      ["INPUT","TEXTAREA"].includes(document.activeElement.tagName)&&renderTeacher._filled===gid){
     renderSummary();return; // don't clobber typing
@@ -523,6 +537,12 @@ function readEditor(){
     note:$("fNote").value.trim(),items};
 }
 async function saveGroup(){
+  const bad=[...$("itemEditor").querySelectorAll(".editcard")].find(r=>
+    !r.querySelector(".nm").value.trim()&&
+    (r.querySelector(".desc").value.trim()||r.querySelector(".sp").value.trim()||
+     r.querySelector(".price").value.trim()||itemImgs[r.dataset.id]));
+  if(bad){alert("有品項還沒填「品項名稱」，說明和照片會存不進去，請先填名稱再儲存。");
+    bad.scrollIntoView({behavior:"smooth",block:"center"});bad.querySelector(".nm").focus();return;}
   const data=Object.assign({},group,readEditor());
   group=normGroup(data,gid);index[gid]={title:group.title,deadline:group.deadline,closed:group.closed};
   setSave("busy","儲存中…");
@@ -536,18 +556,20 @@ async function saveGroup(){
   renderTeacher._filled="";render();
 }
 $("saveGroupBtn").onclick=saveGroup;
-$("newGroupBtn").onclick=async()=>{
-  const title=prompt("新團購標題：","新團購");if(title==null)return;
+async function createGroup(){
+  const title=prompt("新團購標題：","新團購");if(title==null)return false;
   const id="g"+Date.now().toString(36);
   const g={title:title.trim()||"新團購",deadline:"",note:"",closed:false,
     items:[{id:"i1",name:"",spec:"",price:0,desc:"",img:""}],orders:{},createdAt:Date.now()};
   index[id]={title:g.title,deadline:"",closed:false};
   if(!MOCK){setSave("busy","儲存中…");
     try{await dbPut("groups/"+id,g);await dbPut("index/"+id,index[id]);setSave("ok","✓ 已儲存 "+nowT());}
-    catch(e){setSave("bad","⚠ 新增失敗，請檢查網路");delete index[id];return;}}
+    catch(e){setSave("bad","⚠ 新增失敗，請檢查網路");delete index[id];return false;}}
   gid=id;group=normGroup(g,id);myQty={};renderTeacher._filled="";
   history.replaceState(null,"","?g="+encodeURIComponent(gid));render();
-};
+  return true;
+}
+$("newGroupBtn").onclick=()=>createGroup();
 $("toggleClosedBtn").onclick=async()=>{
   group.closed=!group.closed;index[gid].closed=group.closed;
   if(!MOCK){setSave("busy","儲存中…");
@@ -609,7 +631,12 @@ function selftest(){
   t("teacher card above student card",$("teacherCard").compareDocumentPosition($("studentCard"))&Node.DOCUMENT_POSITION_FOLLOWING);
   const savedGroup=group;group=null;renderTeacher();
   t("teacher visible with no group",!$("teacherCard").classList.contains("hidden")&&!$("newGroupBtn").disabled);
-  group=savedGroup;renderTeacher();
+  t("add item enabled with no group",!$("addItemBtn").disabled&&$("itemEditor").textContent.indexOf("加品項")>-1);
+  group=savedGroup;renderTeacher._filled="";renderTeacher();
+  t("editor desc+photo inputs",!!$("itemEditor").querySelector("textarea.desc")&&!!$("itemEditor").querySelector("input.photoIn"));
+  const row0=$("itemEditor").querySelector(".editcard");
+  row0.querySelector(".desc").value="測試說明";
+  t("readEditor keeps desc+img",readEditor().items[0].desc==="測試說明"&&readEditor().items[0].img.indexOf("data:image")===0);
   t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1);
   t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
   const box=$("selftestOut");box.classList.remove("hidden");
