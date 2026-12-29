@@ -90,24 +90,8 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <div id="groupHead" style="margin-top:8px"></div>
 </div>
 
-<section id="studentCard" class="card">
-  <h2>填單</h2>
-  <div class="row">
-    <div><label for="deptIn">處室</label><input id="deptIn" list="deptList" style="width:140px" placeholder="例：教務處"><datalist id="deptList"><option value="教務處"><option value="學務處"><option value="總務處"><option value="輔導室"><option value="人事室"><option value="會計室"><option value="校長室"><option value="圖書館"><option value="幼兒園"></datalist></div>
-    <div style="flex:1;min-width:150px"><label for="nameIn">姓名</label><input id="nameIn" style="width:100%" placeholder="姓名"></div>
-    <button id="loadMineBtn" style="margin-top:22px">讀取我的訂單</button>
-  </div>
-  <p id="mineMsg" class="muted"></p>
-  <div id="itemList"></div>
-  <div class="totalbar">
-    <span>總金額</span><span class="amt" id="myTotal">$0</span>
-    <button id="submitBtn" class="primary">送出訂單</button>
-  </div>
-  <p class="muted">數量填 0 就是不買；送出後還可以再改，重新送出會覆蓋舊訂單。</p>
-</section>
-
 <section id="teacherCard" class="card hidden">
-  <h2>管理者</h2>
+  <h2>🔓 管理者區</h2><p id="teacherEmptyMsg" class="muted hidden">還沒有團購，按「＋ 新增團購」開始建立。</p>
   <div class="row">
     <button id="newGroupBtn" class="primary">＋ 新增團購</button>
     <button id="toggleClosedBtn">截止／重新開放</button>
@@ -148,6 +132,23 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <button id="refreshBtn">重新整理資料</button>
   </div>
 </section>
+
+<section id="studentCard" class="card">
+  <h2>填單</h2>
+  <div class="row">
+    <div><label for="deptIn">處室</label><input id="deptIn" list="deptList" style="width:140px" placeholder="例：教務處"><datalist id="deptList"><option value="教務處"><option value="學務處"><option value="總務處"><option value="輔導室"><option value="人事室"><option value="會計室"><option value="校長室"><option value="圖書館"><option value="幼兒園"></datalist></div>
+    <div style="flex:1;min-width:150px"><label for="nameIn">姓名</label><input id="nameIn" style="width:100%" placeholder="姓名"></div>
+    <button id="loadMineBtn" style="margin-top:22px">讀取我的訂單</button>
+  </div>
+  <p id="mineMsg" class="muted"></p>
+  <div id="itemList"></div>
+  <div class="totalbar">
+    <span>總金額</span><span class="amt" id="myTotal">$0</span>
+    <button id="submitBtn" class="primary">送出訂單</button>
+  </div>
+  <p class="muted">數量填 0 就是不買；送出後還可以再改，重新送出會覆蓋舊訂單。</p>
+</section>
+
 
 <p class="muted">提醒：連結不要公開貼到網路上，知道連結的人都能填單；管理者有密碼鎖，但雲端資料本身不是加密的。</p>
 <div id="selftestOut" class="card hidden"></div>
@@ -459,8 +460,12 @@ function itemRow(it){
 $("addItemBtn").onclick=()=>$("itemEditor").appendChild(itemRow({id:"i"+Date.now().toString(36)+Math.floor(Math.random()*999),name:"",spec:"",price:"",desc:"",img:""}));
 function renderTeacher(){
   const card=$("teacherCard");
-  if(!teacher||!group){card.classList.add("hidden");return;}
+  if(!teacher){card.classList.add("hidden");return;}
   card.classList.remove("hidden");
+  const noGroup=!group;
+  $("teacherEmptyMsg").classList.toggle("hidden",!noGroup);
+  ["toggleClosedBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn","addItemBtn"].forEach(id=>{$(id).disabled=noGroup;});
+  if(noGroup){$("summaryBox").innerHTML="";$("itemEditor").innerHTML="";return;}
   if(document.activeElement&&card.contains(document.activeElement)&&
      ["INPUT","TEXTAREA"].includes(document.activeElement.tagName)&&renderTeacher._filled===gid){
     renderSummary();return; // don't clobber typing
@@ -601,6 +606,10 @@ function selftest(){
   t("identity empty blocked",!!readIdentity().err);
   myQty={a:2,b:1};t("my amount",myAmount()===210);
   teacher=true;renderTeacher();
+  t("teacher card above student card",$("teacherCard").compareDocumentPosition($("studentCard"))&Node.DOCUMENT_POSITION_FOLLOWING);
+  const savedGroup=group;group=null;renderTeacher();
+  t("teacher visible with no group",!$("teacherCard").classList.contains("hidden")&&!$("newGroupBtn").disabled);
+  group=savedGroup;renderTeacher();
   t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1);
   t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
   const box=$("selftestOut");box.classList.remove("hidden");
