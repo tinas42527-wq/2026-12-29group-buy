@@ -71,6 +71,13 @@ td.num,th.num{text-align:right;white-space:nowrap}
 #qrBox{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
 #qrBox img,#qrBox canvas{border:8px solid #fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .hidden{display:none!important}
+#doneOverlay{position:fixed;inset:0;background:rgba(38,50,77,.5);backdrop-filter:blur(3px);z-index:1100;display:flex;align-items:center;justify-content:center;padding:16px}
+#doneBox{background:#fff;border-radius:18px;padding:24px;width:min(440px,100%);box-shadow:0 12px 40px rgba(0,0,0,.25);text-align:center;max-height:92dvh;overflow:auto}
+#doneBox .big{font-size:52px;line-height:1;color:#2e8b57}
+#doneBox h2{font-size:24px;margin:8px 0}
+#doneDetail{text-align:left;background:#f2f8f2;border:1px solid #bfe0c4;border-radius:12px;padding:12px 14px;line-height:1.7;margin:12px 0}
+#combinedBox{background:#f4f8fc;border:1px solid #c9d9ec;border-radius:12px;padding:10px 14px;margin:12px 0;line-height:1.7}
+#combinedBox .grand{font-size:20px;font-weight:800;color:#2b2f6b}
 #pwOverlay{position:fixed;inset:0;background:rgba(38,50,77,.45);backdrop-filter:blur(3px);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
 #pwBox{background:#fff;border-radius:18px;padding:22px;width:min(380px,100%);box-shadow:0 12px 40px rgba(0,0,0,.25)}
 #pwBox h2{margin-bottom:6px}
@@ -156,8 +163,10 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <p id="mineMsg" class="muted"></p>
   <div id="photoWall" class="wall"></div>
   <div id="itemList"></div>
+  <div id="combinedBox" aria-live="polite"></div>
   <div class="totalbar">
-    <span>總金額</span><span class="amt" id="myTotal">$0</span>
+    <span>本團小計</span><span class="amt" id="myTotal">$0</span>
+    <span class="muted">合併總金額 <strong id="combinedTotal" style="color:#2b2f6b;font-size:18px">$0</strong></span>
     <button id="submitBtn" class="primary">送出訂單</button>
   </div>
   <p class="muted">數量填 0 就是不買；送出後還可以再改，重新送出會覆蓋舊訂單。</p>
@@ -170,6 +179,15 @@ td.num,th.num{text-align:right;white-space:nowrap}
 <div id="lightbox" class="hidden" role="dialog" aria-label="照片放大">
   <img id="lightImg" alt="">
   <div class="row"><button id="lightPrev">← 上一張</button><span id="lightCount" style="color:#fff"></span><button id="lightNext">下一張 →</button><button id="lightClose">關閉</button></div>
+</div>
+<div id="doneOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+  <div id="doneBox">
+    <div class="big">✓</div>
+    <h2 id="doneTitle">訂單已送出</h2>
+    <div id="doneDetail"></div>
+    <p class="muted" id="doneHint">要修改：關閉視窗後改數量，再按「送出訂單」就會覆蓋舊訂單；其他團購點上方團購名稱切換填單，金額會自動合併。</p>
+    <button id="doneCloseBtn" class="primary" style="height:42px;padding:0 28px;font-size:16px">知道了</button>
+  </div>
 </div>
 <div id="pwOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
   <div id="pwBox">
@@ -208,7 +226,10 @@ let group=null;        // current group full data
 let gid=params.get("g")||"";
 let teacher=false;
 let teacherHash=null;  // null=unknown, ""=not set
-let myQty={};          // itemId -> qty (order form)
+let myQty={};          // itemId -> qty (current group order form)
+let allGroups={};      // id -> normGroup (for cross-group combined totals)
+let drafts={};         // gid -> {itemId:qty} unsent / loaded quantities per group
+let dirtyDrafts={};    // gid -> true when buyer edited quantities
 let loadedKey="";
 let itemImgs={}; // itemId -> compressed dataURL (editor state)
 let groupPhotos=[]; // editor state: group-level photos
@@ -244,12 +265,15 @@ async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEn
 
 /* ---------- mock data for verification ---------- */
 function mockData(){
-  index={g1:{title:"教師團購測試",deadline:"",closed:false},g2:{title:"畢業紀念冊",deadline:"",closed:true}};
+  index={g1:{title:"教師團購測試",deadline:"",closed:false},g2:{title:"畢業紀念冊",deadline:"",closed:false}};
   group=normGroup({title:"教師團購測試",note:"錢交給總務處",items:[
     {id:"a",name:"便當",spec:"雞腿",price:90,desc:"現做熱便當，附湯與水果。",img:"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90'%3E%3Crect width='120' height='90' fill='%23f2c879'/%3E%3Ccircle cx='60' cy='45' r='26' fill='%23c96f4a'/%3E%3C/svg%3E"},
     {id:"b",name:"飲料",spec:"紅茶",price:30,desc:"微糖去冰。"},
     {id:"c",name:"帽子",spec:"藍色",price:150}],
     photos:["data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150'%3E%3Crect width='200' height='150' fill='%23a8d8b9'/%3E%3C/svg%3E","data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150'%3E%3Crect width='200' height='150' fill='%23a8c8e8'/%3E%3C/svg%3E"],orders:{"k1":{dept:"教務處",name:"王小明",qty:{a:1,b:2},paid:true},"k2":{dept:"學務處",name:"陳小華",qty:{a:1,c:1},paid:false}}},"g1");
+  allGroups={g1:group,g2:normGroup({title:"畢業紀念冊",items:[
+    {id:"d",name:"紀念冊",spec:"精裝",price:300},{id:"e",name:"加洗照片",spec:"",price:50}],
+    orders:{"k1":{dept:"教務處",name:"王小明",qty:{d:1,e:2},paid:false}}},"g2")};
   gid="g1";
 }
 
@@ -262,7 +286,9 @@ async function loadAll(){
       index=(await dbGet("index"))||{};
       const ids=Object.keys(index);
       if(!gid||!index[gid])gid=ids[0]||"";
-      group=gid?normGroup(await dbGet("groups/"+gid),gid):null;
+      const fetched=await Promise.all(ids.map(id=>dbGet("groups/"+id).then(g=>normGroup(g,id)).catch(()=>normGroup({},id))));
+      allGroups={};ids.forEach((id,i)=>allGroups[id]=fetched[i]);
+      group=gid?allGroups[gid]:null;
       flushQueue();
     }
     setSave("ok","✓ 已載入 "+nowT());
@@ -270,10 +296,16 @@ async function loadAll(){
   render();
 }
 async function loadGroup(id){
-  gid=id;myQty={};loadedKey="";$("mineMsg").textContent="";
+  if(gid)drafts[gid]=Object.assign({},myQty);
+  gid=id;loadedKey="";
   setSave("busy","載入中…");
-  try{ group=MOCK?group:normGroup(await dbGet("groups/"+gid),gid); setSave("ok","✓ 已載入 "+nowT()); }
-  catch(e){ setSave("bad","⚠ 載入失敗"); }
+  try{ if(!MOCK){group=normGroup(await dbGet("groups/"+gid),gid);allGroups[gid]=group;}
+       else group=allGroups[gid]||group;
+       setSave("ok","✓ 已載入 "+nowT()); }
+  catch(e){ group=allGroups[gid]||group; setSave("bad","⚠ 載入失敗"); }
+  myQty=Object.assign({},drafts[gid]||{});
+  if(!Object.keys(myQty).length)loadMineIntoDrafts(false);
+  myQty=Object.assign({},drafts[gid]||{});
   history.replaceState(null,"","?g="+encodeURIComponent(gid));
   render();
 }
@@ -298,7 +330,7 @@ function render(){
   const wall=$("photoWall");wall.innerHTML="";
   if(group)group.photos.forEach((src,i)=>{const im=document.createElement("img");
     im.src=src;im.alt="團購照片"+(i+1);im.onclick=()=>openLight(i);wall.appendChild(im);});
-  renderItems();renderTeacher();
+  renderItems();renderTeacher();renderCombined();
 }
 function renderItems(){
   const box=$("itemList");box.innerHTML="";
@@ -316,7 +348,7 @@ function renderItems(){
       '<button data-act="+" aria-label="增加">＋</button></div>'+
       '<div class="subtotal">'+money(q*it.price)+"</div>";
     const input=div.querySelector("input");
-    const set=v=>{v=Math.max(0,Math.min(999,parseInt(v)||0));myQty[it.id]=v;input.value=v;
+    const set=v=>{v=Math.max(0,Math.min(999,parseInt(v)||0));myQty[it.id]=v;drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;input.value=v;
       div.querySelector(".subtotal").textContent=money(v*it.price);updateTotal();};
     div.querySelectorAll("button").forEach(b=>b.onclick=()=>set((myQty[it.id]||0)+(b.dataset.act==="+"?1:-1)));
     input.onchange=()=>set(input.value);
@@ -328,7 +360,69 @@ function renderItems(){
 }
 function myAmount(){ if(!group)return 0;
   return group.items.reduce((s,it)=>s+(myQty[it.id]||0)*it.price,0); }
-function updateTotal(){$("myTotal").textContent=money(myAmount());}
+function updateTotal(){$("myTotal").textContent=money(myAmount());renderCombined();}
+function orderAmount(g,qty){ if(!g)return 0;
+  return g.items.reduce((s,it)=>s+((qty&&qty[it.id])||0)*it.price,0); }
+function identityKeyOrEmpty(){const d=$("deptIn").value.trim(),n=$("nameIn").value.trim();
+  return d&&n?orderKey(d,n):"";}
+function combinedRows(){
+  if(group&&gid)allGroups[gid]=group;
+  if(gid)drafts[gid]=Object.assign({},myQty);
+  const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
+  const key=dept&&name?orderKey(dept,name):"";
+  return Object.keys(index).map(id=>{
+    const g=allGroups[id];if(!g)return null;
+    let qty=null,source="";
+    if(drafts[id]&&Object.keys(drafts[id]).some(k=>drafts[id][k]>0)){qty=drafts[id];source=dirtyDrafts[id]?"填單中":"已送出";}
+    else if(key){const f=findOrderEntry(g,dept,name);if(f){qty=f.order.qty||{};source="已送出";}}
+    const amount=orderAmount(g,qty||{});
+    return{id,title:g.title,amount,source,current:id===gid};
+  }).filter(r=>r&&(r.amount>0||r.current));
+}
+function combinedTotal(){return combinedRows().reduce((s,r)=>s+r.amount,0);}
+function renderCombined(){
+  const box=$("combinedBox");if(!box)return;
+  const rows=combinedRows(),total=rows.reduce((s,r)=>s+r.amount,0);
+  $("combinedTotal").textContent=money(total);
+  if(Object.keys(index).length<2){box.innerHTML="合併總金額：<span class='grand'>"+money(total)+"</span>";return;}
+  box.innerHTML="<strong>我的合併金額（跨團購）</strong>"+
+    rows.map(r=>"<div>"+esc(r.title)+(r.current?"（本團）":"")+"："+money(r.amount)+
+      (r.source?' <span class="muted">'+esc(r.source)+"</span>":"")+"</div>").join("")+
+    "<div>合併總金額：<span class='grand'>"+money(total)+"</span></div>"+
+    (identityKeyOrEmpty()?"":'<div class="muted">填處室和姓名後，會自動帶入其他團購已送出的訂單一起計算。</div>');
+}
+function loadMineIntoDrafts(announce){
+  const v=readIdentity();if(v.err)return false;
+  let found=0;
+  Object.keys(allGroups).forEach(id=>{
+    const f=findOrderEntry(allGroups[id],v.dept,v.name);
+    if(f){found++;if(!dirtyDrafts[id])drafts[id]=Object.assign({},f.order.qty||{});}
+  });
+  loadedKey=v.key;
+  if(announce)$("mineMsg").innerHTML=found
+    ?'<span class="ok">已讀取你在 '+found+' 個團購的訂單，合併金額在下方；改完各團分別按送出。</span>'
+    :'<span class="muted">你還沒填過，選好數量按送出。</span>';
+  return true;
+}
+function showOrderSuccess(v,rec,queued){
+  const lines=group.items.filter(it=>(rec.qty[it.id]||0)>0)
+    .map(it=>esc(it.name)+(it.spec?"（"+esc(it.spec)+"）":"")+" × "+rec.qty[it.id]+"　"+money(rec.qty[it.id]*it.price));
+  $("doneTitle").textContent=queued?"訂單已存下，待補送":"✓ 訂單已送出";
+  $("doneDetail").innerHTML=
+    "<div><strong>"+esc(v.dept)+"　"+esc(v.name)+"</strong></div>"+
+    "<div>團購："+esc(group.title)+"</div>"+
+    (lines.length?lines.map(l=>"<div>"+l+"</div>").join(""):"<div>（未訂購任何品項）</div>")+
+    "<div>本團金額：<strong>"+money(orderAmount(group,rec.qty))+"</strong></div>"+
+    "<div>跨團合併總金額：<strong>"+money(combinedTotal())+"</strong></div>"+
+    "<div>送出時間："+new Date(rec.updatedAt).toLocaleString("zh-TW")+"</div>"+
+    (queued?'<div class="warn">網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送。</div>':"");
+  $("doneOverlay").classList.remove("hidden");
+  $("doneCloseBtn").focus();
+}
+$("doneCloseBtn").onclick=()=>$("doneOverlay").classList.add("hidden");
+$("doneOverlay").addEventListener("click",e=>{if(e.target===$("doneOverlay"))$("doneOverlay").classList.add("hidden");});
+["deptIn","nameIn"].forEach(id=>$(id).addEventListener("change",()=>{
+  if(loadMineIntoDrafts(false)){myQty=Object.assign({},drafts[gid]||{});renderItems();renderCombined();}}));
 
 function openLight(i){ if(!group||!group.photos.length)return;
   lightIdx=(i+group.photos.length)%group.photos.length;
@@ -342,6 +436,14 @@ $("lightbox").addEventListener("click",e=>{if(e.target===$("lightbox"))$("lightb
 
 /* ---------- order submit ---------- */
 function orderKey(dept,name){return encodeURIComponent(dept+"|"+name).replace(/%/g,"~");}
+function findOrderEntry(g,dept,name){
+  if(!g||!g.orders)return null;
+  const k=orderKey(dept,name);
+  if(g.orders[k])return{key:k,order:g.orders[k]};
+  for(const key of Object.keys(g.orders)){const o=g.orders[key]||{};
+    if((o.dept||"")===dept&&(o.name||"")===name)return{key,order:o};}
+  return null;
+}
 function readIdentity(){
   const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
   if(!dept||!name)return{err:"請填處室和姓名。"};
@@ -350,11 +452,9 @@ function readIdentity(){
 $("loadMineBtn").onclick=()=>{
   if(!group)return;const v=readIdentity();
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
-  const o=group.orders[v.key];
-  myQty=o&&o.qty?Object.assign({},o.qty):{};loadedKey=v.key;
-  $("mineMsg").innerHTML=o?'<span class="ok">已讀取你之前的訂單，改完再按送出。</span>'
-    :'<span class="muted">你還沒填過，選好數量按送出。</span>';
-  renderItems();
+  dirtyDrafts={};loadMineIntoDrafts(true);
+  myQty=Object.assign({},drafts[gid]||{});
+  renderItems();renderCombined();
 };
 function queueKey(){return "groupBuyQueue";}
 function flushQueue(){
@@ -370,21 +470,26 @@ $("submitBtn").onclick=async()=>{
   const v=readIdentity();
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
   const qty={};Object.keys(myQty).forEach(k=>{if(myQty[k]>0)qty[k]=myQty[k];});
-  const prev=group.orders[v.key]||{};
+  const prev=(findOrderEntry(group,v.dept,v.name)||{}).order||{};
   const rec={dept:v.dept,name:v.name,qty,paid:!!prev.paid,updatedAt:Date.now()};
   setSave("busy","儲存中…");
-  if(MOCK){group.orders[v.key]=rec;setSave("ok","✓ 已儲存 "+nowT());
-    $("mineMsg").innerHTML='<span class="ok">送出成功，總金額 '+money(myAmount())+"。</span>";renderTeacher();return;}
+  if(MOCK){group.orders[v.key]=rec;allGroups[gid]=group;drafts[gid]=Object.assign({},qty);delete dirtyDrafts[gid];
+    setSave("ok","✓ 已儲存 "+nowT());
+    $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
+    renderTeacher();renderCombined();showOrderSuccess(v,rec,false);return;}
   try{
     await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(v.key),rec);
-    group.orders[v.key]=rec;setSave("ok","✓ 已儲存 "+nowT());
-    $("mineMsg").innerHTML='<span class="ok">送出成功，總金額 '+money(myAmount())+"。</span>";
+    group.orders[v.key]=rec;allGroups[gid]=group;drafts[gid]=Object.assign({},qty);delete dirtyDrafts[gid];
+    setSave("ok","✓ 已儲存 "+nowT());
+    $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
+    renderCombined();showOrderSuccess(v,rec,false);
   }catch(e){
     let q=[];try{q=JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(_){}
     q.push({path:"groups/"+gid+"/orders/"+encodeURIComponent(v.key),val:rec});
     try{localStorage.setItem(queueKey(),JSON.stringify(q));}catch(_){}
     setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
     $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。</span>';
+    showOrderSuccess(v,rec,true);
   }
   renderTeacher();
 };
@@ -407,6 +512,24 @@ function computeSummary(g){
     unpaid:people.filter(p=>p.amount>0&&!p.paid),
     paidSum:people.filter(p=>p.paid).reduce((s,p)=>s+p.amount,0),
     };
+}
+function computeMergedSummary(groupsById){
+  const people={};
+  Object.keys(groupsById||{}).forEach(id=>{
+    const g=groupsById[id];if(!g)return;
+    const s=computeSummary(g);
+    s.people.forEach(p=>{
+      if(p.amount<=0)return;
+      const k=p.dept+"|"+p.name;
+      if(!people[k])people[k]={key:k,dept:p.dept,name:p.name,rows:[],total:0,paidCount:0,groupCount:0};
+      people[k].rows.push({gid:id,storageKey:p.key,title:g.title,amount:p.amount,paid:p.paid});
+      people[k].total+=p.amount;people[k].groupCount++;if(p.paid)people[k].paidCount++;
+    });
+  });
+  const list=Object.values(people).sort((a,b)=>(a.dept+a.name).localeCompare(b.dept+b.name,"zh-Hant"));
+  list.forEach(p=>p.status=p.paidCount===p.groupCount?"已繳清":p.paidCount>0?"部分繳費":"未繳費");
+  return{people:list,grand:list.reduce((s,p)=>s+p.total,0),
+    paidSum:list.reduce((s,p)=>s+p.rows.filter(r=>r.paid).reduce((a,r)=>a+r.amount,0),0)};
 }
 function csvCell(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 
@@ -583,8 +706,37 @@ function renderSummary(){
   h+="</table></div>";
   if(s.unpaid.length)h+='<p class="warn">未繳費：'+s.unpaid.map(p=>esc(p.dept)+" "+esc(p.name)+"（"+money(p.amount)+"）").join("、")+"</p>";
   else if(s.people.length)h+='<p class="ok">全部繳清了 🎉</p>';
+  if(group&&gid)allGroups[gid]=group;
+  const merged=computeMergedSummary(allGroups);
+  if(Object.keys(index).length>1){
+    h+="<h3 style='margin:18px 0 6px'>跨團合併應付（已收 "+money(merged.paidSum)+"／應收 "+money(merged.grand)+"）</h3>"+
+       "<div class='scrollx'><table><tr><th>處室</th><th>姓名</th><th>各團金額</th><th class='num'>合併應付</th><th>繳費狀態</th><th>合併繳費</th></tr>";
+    merged.people.forEach(p=>{
+      h+="<tr><td>"+esc(p.dept)+"</td><td>"+esc(p.name)+"</td><td>"+
+        p.rows.map(r=>esc(r.title)+" "+money(r.amount)+(r.paid?"（已繳）":"")).join("、")+
+        "</td><td class='num'><strong>"+money(p.total)+"</strong></td><td>"+esc(p.status)+"</td><td>"+
+        '<input type="checkbox" class="mergedPaid" data-key="'+esc(p.key)+'" '+(p.status==="已繳清"?"checked":"")+' style="width:22px;height:22px"></td></tr>';
+    });
+    h+="</table></div><p class='muted'>勾「合併繳費」會把這個人所有團購一起標記已繳；取消則全部標記未繳。</p>";
+  }
   $("summaryBox").innerHTML=h;
-  $("summaryBox").querySelectorAll("input[type=checkbox]").forEach(cb=>{
+  $("summaryBox").querySelectorAll("input.mergedPaid").forEach(cb=>{
+    cb.onchange=async()=>{
+      const parts=cb.dataset.key.split("|"),val=cb.checked;
+      const targets=[];
+      Object.keys(allGroups).forEach(id=>{const f=findOrderEntry(allGroups[id],parts[0],parts.slice(1).join("|"));
+        if(f)targets.push({id,key:f.key});});
+      targets.forEach(t=>allGroups[t.id].orders[t.key].paid=val);
+      setSave("busy","儲存中…");
+      if(MOCK){setSave("ok","✓ 已儲存 "+nowT());renderSummary();return;}
+      try{await Promise.all(targets.map(t=>dbPut("groups/"+t.id+"/orders/"+encodeURIComponent(t.key)+"/paid",val)));
+        setSave("ok","✓ 已儲存 "+nowT());}
+      catch(e){targets.forEach(t=>allGroups[t.id].orders[t.key].paid=!val);
+        setSave("bad","⚠ 合併繳費狀態儲存失敗，請重試");}
+      renderSummary();
+    };
+  });
+  $("summaryBox").querySelectorAll("input[type=checkbox]:not(.mergedPaid)").forEach(cb=>{
     cb.onchange=async()=>{
       const key=cb.dataset.key;group.orders[key].paid=cb.checked;
       setSave("busy","儲存中…");
@@ -619,7 +771,7 @@ async function saveGroup(){
   const zero=ed.items.find(it=>!(it.price>0));
   if(zero&&!confirm("「"+zero.name+"」價格是 0，同仁會看到價格待定。確定儲存？"))return;
   const data=Object.assign({},group,ed);
-  group=normGroup(data,gid);index[gid]={title:group.title,deadline:group.deadline,closed:group.closed};
+  group=normGroup(data,gid);allGroups[gid]=group;index[gid]={title:group.title,deadline:group.deadline,closed:group.closed};
   setSave("busy","儲存中…");
   if(MOCK){setSave("ok","✓ 已儲存 "+nowT());renderTeacher._filled="";render();return;}
   try{
@@ -640,7 +792,7 @@ async function createGroup(){
   if(!MOCK){setSave("busy","儲存中…");
     try{await dbPut("groups/"+id,g);await dbPut("index/"+id,index[id]);setSave("ok","✓ 已儲存 "+nowT());}
     catch(e){setSave("bad","⚠ 新增失敗，請檢查網路");delete index[id];return false;}}
-  gid=id;group=normGroup(g,id);myQty={};renderTeacher._filled="";
+  gid=id;group=normGroup(g,id);allGroups[id]=group;myQty={};drafts[id]={};renderTeacher._filled="";
   history.replaceState(null,"","?g="+encodeURIComponent(gid));render();
   return true;
 }
@@ -657,7 +809,7 @@ $("delGroupBtn").onclick=async()=>{
   if(!confirm("確定刪除「"+group.title+"」？訂單也會一起消失，不能復原。"))return;
   if(!MOCK){try{await dbPut("groups/"+gid,null);await dbPut("index/"+gid,null);}
     catch(e){alert("刪除失敗，請檢查網路。");return;}}
-  delete index[gid];gid=Object.keys(index)[0]||"";group=null;renderTeacher._filled="";
+  delete allGroups[gid];delete drafts[gid];delete index[gid];gid=Object.keys(index)[0]||"";group=null;renderTeacher._filled="";
   if(gid)loadGroup(gid);else render();
 };
 $("copyLinkBtn").onclick=async()=>{
@@ -674,6 +826,12 @@ $("csvBtn").onclick=()=>{
   rows.push(["總計","","","","",s.grand],[],["每人明細"],["處室","姓名","訂購內容","應付","已繳費"]);
   s.people.forEach(p=>rows.push([p.dept,p.name,
     p.lines.map(l=>(nameOf[l.itemId]||l.itemId)+"×"+l.qty).join("、"),p.amount,p.paid?"是":"否"]));
+  const mergedCsv=computeMergedSummary(allGroups);
+  if(Object.keys(index).length>1){
+    rows.push([],["跨團合併應付"],["處室","姓名","各團金額","合併應付","繳費狀態"]);
+    mergedCsv.people.forEach(p=>rows.push([p.dept,p.name,
+      p.rows.map(r=>r.title+" "+r.amount+(r.paid?"（已繳）":"")).join("、"),p.total,p.status]));
+  }
   const csv="\ufeff"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n");
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
@@ -722,7 +880,18 @@ function selftest(){
   $("groupPhotoEditor").querySelector("[data-a=del]").click();
   t("photo editor delete",groupPhotos.length===1);
   t("readEditor keeps photos",readEditor().photos.length===1);
-  t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1);
+  $("deptIn").value="教務處";$("nameIn").value="王小明";dirtyDrafts={};loadMineIntoDrafts(false);
+  myQty=Object.assign({},drafts[gid]||{});renderItems();renderCombined();
+  t("combined two groups total",combinedTotal()===150+400);
+  t("combined panel shows both",$("combinedBox").textContent.indexOf("畢業紀念冊")>-1&&$("combinedBox").textContent.indexOf("$550")>-1);
+  const merged=computeMergedSummary(allGroups);
+  const wang=merged.people.find(p=>p.name==="王小明");
+  t("merged summary person total",!!wang&&wang.total===550&&wang.status==="部分繳費");
+  $("submitBtn").click();
+  t("success modal clear",!$("doneOverlay").classList.contains("hidden")&&
+    $("doneDetail").textContent.indexOf("教務處")>-1&&$("doneDetail").textContent.indexOf("合併總金額")>-1);
+  $("doneCloseBtn").click();
+  t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1&&$("summaryBox").innerHTML.indexOf("跨團合併應付")>-1);
   t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
   const box=$("selftestOut");box.classList.remove("hidden");
   box.innerHTML="<h2>Selftest: "+pass+" pass / "+fail+" fail</h2><pre>"+esc(out.join("\n"))+"</pre>";
