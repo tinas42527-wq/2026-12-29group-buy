@@ -63,6 +63,11 @@ td.num,th.num{text-align:right;white-space:nowrap}
 #qrBox{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
 #qrBox img,#qrBox canvas{border:8px solid #fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .hidden{display:none!important}
+#pwOverlay{position:fixed;inset:0;background:rgba(38,50,77,.45);backdrop-filter:blur(3px);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
+#pwBox{background:#fff;border-radius:18px;padding:22px;width:min(380px,100%);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+#pwBox h2{margin-bottom:6px}
+#pwBox input{width:100%;font-size:17px}
+#pwMsg{min-height:20px;margin:8px 0}
 @media(max-width:560px){
  button{height:34px;font-size:13.5px}
  .item{flex-wrap:wrap}
@@ -146,6 +151,24 @@ td.num,th.num{text-align:right;white-space:nowrap}
 
 <p class="muted">提醒：連結不要公開貼到網路上，知道連結的人都能填單；管理者有密碼鎖，但雲端資料本身不是加密的。</p>
 <div id="selftestOut" class="card hidden"></div>
+</div>
+<div id="pwOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+  <div id="pwBox">
+    <h2 id="pwTitle">管理者登入</h2>
+    <p id="pwHint" class="muted"></p>
+    <label for="pwIn">密碼</label>
+    <input id="pwIn" type="password" autocomplete="current-password" placeholder="請輸入密碼">
+    <div id="pwConfirmRow" class="hidden">
+      <label for="pwIn2">再輸入一次確認</label>
+      <input id="pwIn2" type="password" autocomplete="new-password" placeholder="再輸入一次">
+    </div>
+    <p id="pwMsg" class="warn"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button id="pwResetBtn" class="small hidden" style="margin-right:auto">忘記密碼，重新設定</button>
+      <button id="pwCancelBtn">取消</button>
+      <button id="pwOkBtn" class="primary">進入管理者</button>
+    </div>
+  </div>
 </div>
 
 <script>/* QRCode qrcodejs 1.0.0 MIT davidshimjs */
@@ -344,33 +367,51 @@ function computeSummary(g){
 function csvCell(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 
 /* ---------- teacher ---------- */
-$("teacherBtn").onclick=async()=>{
-  if(teacher){$("teacherCard").scrollIntoView({behavior:"smooth"});return;}
-  try{ if(teacherHash===null)teacherHash=MOCK?"mock":((await dbGet("teacherHash"))||""); }
-  catch(e){alert("連不上雲端，請檢查網路。");return;}
-  if(!teacherHash){
-    const p1=prompt("第一次使用，請設定管理者密碼（至少 4 碼）：");if(p1==null)return;
-    if(p1.length<4){alert("密碼至少 4 碼。");return;}
-    const p2=prompt("再輸入一次確認：");if(p1!==p2){alert("兩次密碼不一樣。");return;}
-    teacherHash=await sha256(p1);
-    if(!MOCK){try{await dbPut("teacherHash",teacherHash);}catch(e){alert("密碼儲存失敗，請檢查網路。");teacherHash="";return;}}
+let pwMode="login"; // login | setup | change | reset
+function openPw(mode){
+  pwMode=mode;
+  $("pwTitle").textContent=mode==="setup"?"第一次使用，設定管理者密碼":mode==="change"?"變更管理者密碼":mode==="reset"?"重新設定管理者密碼":"管理者登入";
+  $("pwHint").textContent=mode==="login"?"請輸入管理者密碼。":"密碼至少 4 碼，輸入兩次確認。";
+  $("pwConfirmRow").classList.toggle("hidden",mode==="login");
+  // 尚無任何團購時允許重設，避免第一次密碼遺失就永遠進不去；有團購後不再開放
+  $("pwResetBtn").classList.toggle("hidden",!(mode==="login"&&!Object.keys(index).length));
+  $("pwOkBtn").textContent=mode==="login"?"進入管理者":"儲存密碼";
+  $("pwIn").value="";$("pwIn2").value="";$("pwMsg").textContent="";
+  $("pwOverlay").classList.remove("hidden");
+  setTimeout(()=>$("pwIn").focus(),50);
+}
+function closePw(){$("pwOverlay").classList.add("hidden");}
+$("pwCancelBtn").onclick=closePw;
+$("pwOverlay").addEventListener("click",e=>{if(e.target===$("pwOverlay"))closePw();});
+$("pwResetBtn").onclick=()=>openPw("reset");
+[$("pwIn"),$("pwIn2")].forEach(el=>el.addEventListener("keydown",e=>{if(e.key==="Enter")$("pwOkBtn").click();}));
+$("pwOkBtn").onclick=async()=>{
+  const p=$("pwIn").value;
+  const fail=t=>{$("pwMsg").textContent=t;$("pwIn").focus();$("pwIn").select();};
+  if(pwMode==="login"){
+    if(!p)return fail("請輸入密碼。");
+    if(!MOCK&&await sha256(p)!==teacherHash)return fail("密碼錯誤，請再試一次。");
   }else{
-    const p=prompt("請輸入管理者密碼：");if(p==null)return;
-    if(MOCK){ if(p.length<1){alert("密碼錯誤。");return;} }
-    else if(await sha256(p)!==teacherHash){alert("密碼錯誤。");return;}
+    if(p.length<4)return fail("密碼至少 4 碼。");
+    if(p!==$("pwIn2").value)return fail("兩次密碼不一樣。");
+    const h=await sha256(p);
+    if(!MOCK){try{await dbPut("teacherHash",h);}catch(e){return fail("密碼儲存失敗，請檢查網路。");}}
+    teacherHash=h;
   }
+  closePw();
   teacher=true;$("teacherBtn").textContent="🔓 管理者模式";
   renderTeacher();$("teacherCard").scrollIntoView({behavior:"smooth"});
 };
-$("lockBtn").onclick=()=>{teacher=false;$("teacherBtn").textContent="🔒 管理者";renderTeacher();};
-$("changePwBtn").onclick=async()=>{
-  const p1=prompt("新密碼（至少 4 碼）：");if(p1==null)return;
-  if(p1.length<4){alert("密碼至少 4 碼。");return;}
-  const p2=prompt("再輸入一次確認：");if(p1!==p2){alert("兩次密碼不一樣。");return;}
-  teacherHash=await sha256(p1);
-  if(!MOCK)try{await dbPut("teacherHash",teacherHash);}catch(e){alert("儲存失敗。");return;}
-  alert("密碼已變更。");
+$("teacherBtn").onclick=async()=>{
+  if(teacher){$("teacherCard").scrollIntoView({behavior:"smooth"});return;}
+  $("teacherBtn").textContent="連線中…";
+  try{ if(teacherHash===null)teacherHash=MOCK?"mock":((await dbGet("teacherHash"))||""); }
+  catch(e){$("teacherBtn").textContent="🔒 管理者";alert("連不上雲端，請檢查網路後再按一次。");return;}
+  $("teacherBtn").textContent="🔒 管理者";
+  openPw(teacherHash?"login":"setup");
 };
+$("lockBtn").onclick=()=>{teacher=false;$("teacherBtn").textContent="🔒 管理者";renderTeacher();};
+$("changePwBtn").onclick=()=>openPw("change");
 async function compressImage(file){
   const url=URL.createObjectURL(file);
   try{
