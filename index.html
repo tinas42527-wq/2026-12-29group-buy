@@ -7,28 +7,33 @@
 <link rel="preconnect" href="https://tsl-learning-5681f-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
 <style>
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}body{margin:0;overscroll-behavior-y:contain;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#26324d;
-background:linear-gradient(160deg,#f4f9e2 0%,#e3f2e4 30%,#dcedf7 62%,#e6e2f5 100%);min-height:100dvh}
-.wrap{max-width:980px;margin:0 auto;padding:14px 14px 60px}
-header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px}
-h1{font-size:clamp(22px,5vw,30px);color:#2b2f6b;margin:0;flex:1;min-width:180px}
-.card{background:rgba(255,255,255,.94);border:1px solid #d8e2ee;border-radius:16px;padding:16px;margin:12px 0}
+html{-webkit-text-size-adjust:100%}body{margin:0;overscroll-behavior-y:contain;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#2c3650;line-height:1.55;
+background:linear-gradient(155deg,#f8f5dc 0%,#eef6da 24%,#e1f2e6 46%,#dbedf8 72%,#e7e3f6 100%);background-attachment:fixed;min-height:100dvh}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 64px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 2px 16px}
+h1{font-size:clamp(24px,5vw,32px);color:#272c63;margin:0;flex:1;min-width:180px;letter-spacing:.04em;font-weight:800}
+.card{background:rgba(255,255,252,.93);border:1px solid rgba(178,198,220,.65);border-radius:22px;padding:20px;margin:14px 0;box-shadow:0 6px 22px rgba(84,110,150,.08)}
 #queryCard{content-visibility:auto;contain-intrinsic-size:auto 320px}
 button,input,textarea,select{touch-action:manipulation}
-h2{font-size:18px;color:#2b2f6b;margin:0 0 10px}
-button{font:inherit;cursor:pointer;border:1px solid #b9cbe0;background:linear-gradient(180deg,#ffffff,#eef4fb);color:#26324d;
-border-radius:999px;padding:0 16px;height:36px;font-size:14px}
-button:active{transform:translateY(1px)}
-button.primary{background:linear-gradient(120deg,#7fc98a,#5aa7d6);color:#fff;border-color:#5aa7d6;font-weight:700}
-button.danger{background:linear-gradient(120deg,#f2a65a,#e07a5f);color:#fff;border-color:#e07a5f}
-button.small{height:32px;font-size:13px;padding:0 12px}
-input,textarea,select{font:inherit;border:1px solid #b9cbe0;border-radius:10px;padding:9px 11px;background:#fff;color:#26324d;max-width:100%}
+h2{font-size:19px;color:#272c63;margin:0 0 12px;letter-spacing:.03em}
+h3{color:#323a72;letter-spacing:.02em}
+button{font:inherit;cursor:pointer;border:1px solid #b7cbdf;background:linear-gradient(180deg,#ffffff,#f0f6fb);color:#2c3650;
+border-radius:999px;padding:0 17px;height:38px;font-size:14px;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+button:hover:not(:disabled){border-color:#8fb3d4;box-shadow:0 3px 10px rgba(84,110,150,.14)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid rgba(90,167,214,.4);outline-offset:2px}
+button.primary{background:linear-gradient(120deg,#79bd83,#57a3cf);color:#fff;border-color:#57a3cf;font-weight:700}
+button.danger{background:linear-gradient(120deg,#eda35c,#dd7c5c);color:#fff;border-color:#dd7c5c}
+button.small{height:34px;font-size:13px;padding:0 13px}
+input,textarea,select{font:inherit;border:1px solid #b7cbdf;border-radius:13px;padding:10px 12px;background:rgba(255,255,255,.96);color:#2c3650;max-width:100%}
+input:focus,textarea:focus,select:focus{border-color:#7fb0d8;box-shadow:0 0 0 3px rgba(127,176,216,.18);outline:none}
 textarea{width:100%;min-height:110px;line-height:1.6}
 label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .caps{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:thin;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-.cap{flex:0 0 auto;height:34px;padding:0 16px;border-radius:999px;border:1px solid #b9cbe0;background:#fff;font-size:14px}
-.cap.on{background:linear-gradient(120deg,#4a6fa5,#6b5ca5);color:#fff;border-color:#4a6fa5;font-weight:700}
+.cap{flex:0 0 auto;height:36px;padding:0 17px;border-radius:999px;border:1px solid #b7cbdf;background:rgba(255,255,255,.92);font-size:14px;color:#2c3650}
+.cap.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;font-weight:700;box-shadow:0 4px 12px rgba(77,114,168,.25)}
 #multiHint{margin-top:8px;padding:10px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.6}
 #saveCapsule{font-size:13px;padding:6px 12px;border-radius:999px;background:#e8f5e9;border:1px solid #a5d6a7;color:#2e6b34}
 #saveCapsule.bad{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
@@ -37,7 +42,7 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 #groupSaveStatus.dirty{background:#fff8e1;border-color:#ecd28a;color:#7a5c00}
 #groupSaveStatus.bad{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
 #groupSaveStatus.busy{background:#eef4fb;border-color:#b9cbe0;color:#2b2f6b}
-.item{display:flex;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px dashed #d8e2ee;content-visibility:auto;contain-intrinsic-size:auto 118px}
+.item{display:flex;gap:12px;align-items:center;padding:15px 6px;border-bottom:1px dashed #cfdeec;content-visibility:auto;contain-intrinsic-size:auto 118px}
 .item:last-child{border-bottom:none}
 .item .info{flex:1 1 150px;min-width:0}
 .item .name{font-weight:700;font-size:16px;word-break:break-word}
@@ -49,7 +54,7 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .editrow input.limit{flex:0 0 150px}
 .item .desc{font-size:14px;color:#44546e;white-space:pre-wrap;word-break:break-word;margin-top:3px;line-height:1.55}
 .item .photo{width:92px;height:92px;object-fit:contain;border-radius:12px;background:#f4f8fc;border:1px solid #d8e2ee;flex:0 0 auto}
-.editcard{border:1px solid #d8e2ee;border-radius:14px;padding:10px;margin:8px 0;background:rgba(255,255,255,.7)}
+.editcard{border:1px solid #d3e0ee;border-radius:17px;padding:13px;margin:10px 0;background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(246,250,246,.88))}
 .editcard textarea{min-height:56px}
 .editcard .thumb{width:84px;height:84px;object-fit:contain;border-radius:10px;border:1px solid #d8e2ee;background:#f4f8fc}
 .item .price{color:#2b2f6b;font-weight:700;white-space:nowrap}
@@ -66,12 +71,12 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .stepper input{width:58px;text-align:center;font-size:17px;padding:8px 2px}
 .subtotal{width:76px;text-align:right;font-weight:700;color:#2e6b34}
 .item.flash{background:#fff8e1;border-radius:12px;transition:background .3s}
-.totalbar{position:sticky;bottom:0;background:rgba(255,255,255,.96);border-top:2px solid #b9cbe0;
-padding:12px 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.totalbar{position:sticky;bottom:10px;background:rgba(255,255,252,.97);border:1px solid #b7cbdf;border-radius:18px;box-shadow:0 8px 24px rgba(84,110,150,.16);
+padding:13px 15px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .totalbar .amt{font-size:22px;font-weight:800;color:#2b2f6b;flex:1}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:8px 6px;border-bottom:1px solid #e2eaf3;text-align:left;vertical-align:top}
-th{color:#2b2f6b;background:#eef4fb}
+th{color:#272c63;background:linear-gradient(120deg,#edf5e4,#e8f1fa)}
 td.num,th.num{text-align:right;white-space:nowrap}
 .scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .muted{color:#5a6a86;font-size:13px}
@@ -116,7 +121,9 @@ td.num,th.num{text-align:right;white-space:nowrap}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 @media(max-width:560px){
- button{height:34px;font-size:13.5px}
+ .wrap{padding:14px 10px 52px}
+ .card{padding:16px 14px;border-radius:19px}
+ button{height:36px;font-size:13.5px;padding:0 14px}
  .item{flex-wrap:wrap}
  .item .photo{width:76px;height:76px}
  .subtotal{width:auto;margin-left:auto}
@@ -142,6 +149,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <h2>🔓 管理者區</h2><p id="teacherEmptyMsg" class="muted hidden">還沒有團購，按「＋ 新增團購」開始建立。</p>
   <div class="row">
     <button id="newGroupBtn" class="primary">＋ 新增團購</button>
+    <button id="copyGroupBtn">⧉ 複製這個團購</button>
     <button id="toggleClosedBtn">截止／重新開放</button>
     <button id="clearOrdersBtn" class="danger">清空本團訂單（保留商品）</button>
     <button id="delGroupBtn" class="danger">刪除這個團購（連商品一起刪）</button>
@@ -187,6 +195,15 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <button id="csvBtn" class="primary">匯出 CSV</button>
     <button id="refreshBtn">重新整理資料</button>
   </div>
+
+  <h2 style="margin-top:24px">備份</h2>
+  <div class="row">
+    <button id="backupExportBtn" class="primary">⬇ 備份匯出（全部團購）</button>
+    <label for="backupImportIn" style="margin:0"><span class="muted" style="font-size:14px">⬆ 備份匯入還原</span>
+      <input type="file" id="backupImportIn" accept=".json,application/json" style="display:block;margin-top:4px;max-width:260px"></label>
+  </div>
+  <p class="muted">備份檔含全部團購的商品、照片與訂單（處室、姓名、金額），未加密，請自行保管；不含管理者密碼。匯入前會先預覽確認，不會刪除備份檔裡沒有的團購。</p>
+  <p id="backupMsg" class="muted" aria-live="polite"></p>
 </section>
 
 <section id="studentCard" class="card">
@@ -869,7 +886,7 @@ function renderTeacher(){
   $("queryOpenToggle").checked=queryOpen;
   const noGroup=!group;
   $("teacherEmptyMsg").classList.toggle("hidden",!noGroup);
-  ["toggleClosedBtn","clearOrdersBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn"].forEach(id=>{$(id).disabled=noGroup;});
+  ["toggleClosedBtn","clearOrdersBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn","copyGroupBtn"].forEach(id=>{$(id).disabled=noGroup;});
   if(group)$("clearOrdersBtn").disabled=!Object.keys(group.orders||{}).length;
   if(noGroup){setGroupSaveStatus("dirty","尚未建立團購");$("summaryBox").innerHTML="";
     $("itemEditor").innerHTML='<p class="muted">先按上方「＋ 新增團購」（或直接按下方「＋ 加品項」），就會出現品項卡，可填名稱、說明並加照片。</p>';
@@ -1067,6 +1084,156 @@ $("csvBtn").onclick=()=>{
   a.download=group.title+"_團購彙總.csv";a.click();URL.revokeObjectURL(a.href);
 };
 
+
+/* ---------- duplicate group & backup ---------- */
+function duplicateGroupData(src){
+  const now=Date.now();
+  const title=String((src&&src.title)||"未命名團購");
+  return {title:/（複本）$/.test(title)?title:title+"（複本）",
+    deadline:"",note:String((src&&src.note)||""),closed:false,
+    photos:arr(src&&src.photos).map(x=>String(x)),
+    items:arr(src&&src.items).map((it,i)=>({id:"i"+now.toString(36)+i+Math.floor(Math.random()*999),
+      name:String(it.name||""),spec:String(it.spec||""),price:+it.price||0,
+      limit:Math.max(0,parseInt(it.limit)||0),desc:String(it.desc||""),img:String(it.img||"")})),
+    orders:{},createdAt:now,updatedAt:now};
+}
+async function copyGroup(){
+  if(!group)return;
+  const dirty=groupSettingsDirty();
+  const src=dirty?Object.assign({},group,readEditor()):group;
+  if(!arr(src.items).length){alert("這個團購還沒有品項，先填品項再複製。");return;}
+  if(!confirm("複製「"+src.title+"」？\n\n商品、照片、說明、規格、價格與限量會一起複製，訂單不會複製；複本標題會加「（複本）」，截止時間清空、重新開放填單。"+(dirty?"\n\n目前畫面上有未儲存變更，複製會用畫面上的最新內容。":"")))return;
+  let id="g"+Date.now().toString(36);
+  while(index[id])id+="x";
+  const data=duplicateGroupData(src);
+  const idxEntry={title:data.title,deadline:"",closed:false};
+  setSave("busy","複製中…");
+  if(!MOCK){
+    try{await dbPut("groups/"+id,data);}
+    catch(e){setSave("bad","⚠ 複製失敗，請檢查網路再試一次");alert("複製失敗，原團購沒有受影響，請檢查網路再試一次。");return;}
+    try{await dbPut("index/"+id,idxEntry);}
+    catch(e){try{await dbPut("groups/"+id,null);}catch(_){}
+      setSave("bad","⚠ 複製失敗，請檢查網路再試一次");alert("複製失敗，原團購沒有受影響，請檢查網路再試一次。");return;}
+  }
+  index[id]=idxEntry;allGroups[id]=normGroup(data,id);
+  gid=id;group=allGroups[id];myQty={};drafts[id]={};loadedKey="";
+  renderTeacher._filled="";
+  history.replaceState(null,"","?g="+encodeURIComponent(gid));
+  setSave("ok","✓ 已複製團購 "+nowT());
+  render();
+  $("teacherCard").scrollIntoView({behavior:"smooth",block:"start"});
+}
+$("copyGroupBtn").onclick=copyGroup;
+
+function cleanOrders(orders){
+  const out={};
+  if(!orders||typeof orders!=="object")return out;
+  Object.keys(orders).forEach(key=>{
+    const o=orders[key];if(!o||typeof o!=="object")return;
+    const qty={};
+    if(o.qty&&typeof o.qty==="object")Object.keys(o.qty).forEach(k=>{
+      const q=Math.max(0,parseInt(o.qty[k])||0);if(q>0)qty[String(k)]=q;});
+    const clean={dept:String(o.dept||"").trim(),name:String(o.name||"").trim(),qty,paid:!!o.paid};
+    if(typeof o.submittedAt==="number"||typeof o.submittedAt==="string")clean.submittedAt=o.submittedAt;
+    out[String(key)]=clean;});
+  return out;
+}
+function backupGroupData(g,id){
+  const n=normGroup(g,id);
+  return {title:n.title,deadline:n.deadline,note:n.note,closed:n.closed,
+    photos:n.photos.slice(),items:n.items.map(it=>Object.assign({},it)),
+    orders:cleanOrders(n.orders),createdAt:n.createdAt,updatedAt:n.updatedAt};
+}
+function buildBackup(groupsById,indexObj,qo){
+  const groups={},idx={};
+  Object.keys(groupsById||{}).forEach(id=>{
+    groups[id]=backupGroupData(groupsById[id],id);
+    idx[id]={title:groups[id].title,deadline:groups[id].deadline,closed:groups[id].closed};});
+  return {app:"teacher-group-buy",version:1,exportedAt:new Date().toISOString(),
+    queryOpen:qo!==false,index:idx,groups};
+}
+function parseBackup(obj){
+  if(!obj||typeof obj!=="object"||obj.app!=="teacher-group-buy"||
+     !obj.groups||typeof obj.groups!=="object")
+    throw new Error("這不是教師團購的備份檔。");
+  const groups={},idx={};let skipped=0,itemCount=0,orderCount=0;
+  Object.keys(obj.groups).forEach(id=>{
+    if(!/^[A-Za-z0-9_-]+$/.test(id)){skipped++;return;}
+    const g=backupGroupData(obj.groups[id],id);
+    groups[id]=g;idx[id]={title:g.title,deadline:g.deadline,closed:g.closed};
+    itemCount+=g.items.length;orderCount+=Object.keys(g.orders).length;});
+  if(!Object.keys(groups).length)throw new Error("備份檔裡沒有可還原的團購。");
+  return {groups,index:idx,queryOpen:typeof obj.queryOpen==="boolean"?obj.queryOpen:undefined,
+    exportedAt:obj.exportedAt||"",skipped,
+    counts:{groups:Object.keys(groups).length,items:itemCount,orders:orderCount}};
+}
+function backupPreviewText(parsed){
+  const lines=["備份檔預覽：共 "+parsed.counts.groups+" 個團購、"+parsed.counts.items+
+    " 個品項、"+parsed.counts.orders+" 筆訂單。",""];
+  Object.keys(parsed.groups).forEach(id=>{
+    const g=parsed.groups[id];
+    lines.push("・"+g.title+"（品項 "+g.items.length+"、訂單 "+Object.keys(g.orders).length+" 筆）"+
+      (index[id]?"　⚠ 已存在同一個團購":""));});
+  if(parsed.skipped)lines.push("","有 "+parsed.skipped+" 筆格式不正確，將略過。");
+  lines.push("","現有團購若不在備份檔裡，不會被刪除。確定匯入還原？");
+  return lines.join("\n");
+}
+$("backupExportBtn").onclick=async()=>{
+  const msg=$("backupMsg");setSave("busy","備份匯出中…");
+  let groupsById=allGroups;
+  if(!MOCK){
+    try{
+      const idx=await dbGet("index")||{};
+      const ids=Object.keys(idx);
+      const fetched=await Promise.all(ids.map(id=>dbGet("groups/"+id)));
+      groupsById={};ids.forEach((id,i)=>{groupsById[id]=normGroup(fetched[i],id);allGroups[id]=groupsById[id];});
+    }catch(e){setSave("bad","⚠ 備份匯出失敗，請檢查網路再試一次");
+      msg.textContent="備份匯出失敗，檔案沒有產生，請檢查網路再試一次。";return;}
+  }
+  const backup=buildBackup(groupsById,index,queryOpen);
+  const d=new Date(),pad=n=>String(n).padStart(2,"0");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:"application/json"}));
+  a.download="教師團購備份_"+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"-"+pad(d.getHours())+pad(d.getMinutes())+".json";
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  setSave("ok","✓ 備份已匯出 "+nowT());
+  msg.textContent="✓ 已匯出備份："+Object.keys(backup.groups).length+" 個團購。檔案未加密，請自行保管。";
+};
+$("backupImportIn").onchange=async e=>{
+  const file=e.target.files[0];e.target.value="";
+  if(!file)return;
+  const msg=$("backupMsg");
+  let parsed;
+  try{parsed=parseBackup(JSON.parse(await file.text()));}
+  catch(err){msg.textContent="⚠ 匯入失敗："+(err&&err.message?err.message:"檔案格式不正確")+"，現有資料沒有受影響。";return;}
+  if(!confirm(backupPreviewText(parsed))){msg.textContent="已取消匯入，現有資料沒有受影響。";return;}
+  const conflicts=Object.keys(parsed.groups).filter(id=>index[id]);
+  if(conflicts.length&&!confirm("有 "+conflicts.length+" 個團購已存在：\n"+
+      conflicts.map(id=>"・"+parsed.groups[id].title).join("\n")+
+      "\n\n確定用備份檔的內容覆蓋它們（包含訂單）？不在備份檔裡的團購不會被刪除。")){
+    msg.textContent="已取消匯入，現有資料沒有受影響。";return;}
+  setSave("busy","備份還原中…");
+  const okIds=[],failIds=[];
+  for(const id of Object.keys(parsed.groups)){
+    try{
+      if(!MOCK){await dbPut("groups/"+id,parsed.groups[id]);await dbPut("index/"+id,parsed.index[id]);}
+      index[id]=parsed.index[id];allGroups[id]=normGroup(parsed.groups[id],id);okIds.push(id);
+    }catch(err){failIds.push(id);}
+  }
+  if(parsed.queryOpen!==undefined&&okIds.length){
+    try{if(!MOCK)await dbPut("queryOpen",parsed.queryOpen);queryOpen=parsed.queryOpen;}catch(err){}
+  }
+  if(gid&&allGroups[gid])group=allGroups[gid];
+  else if(okIds.length){gid=okIds[0];group=allGroups[gid];
+    history.replaceState(null,"","?g="+encodeURIComponent(gid));}
+  renderTeacher._filled="";
+  if(failIds.length){setSave("bad","⚠ 部分還原失敗，請檢查網路");
+    msg.textContent="⚠ 已還原 "+okIds.length+" 個團購，"+failIds.length+" 個失敗，請檢查網路後再匯入一次。";}
+  else{setSave("ok","✓ 備份已還原 "+nowT());
+    msg.textContent="✓ 已還原 "+okIds.length+" 個團購（品項 "+parsed.counts.items+"、訂單 "+parsed.counts.orders+" 筆）。";}
+  render();
+};
+
 /* ---------- selftest ---------- */
 function selftest(){
   const out=[];let pass=0,fail=0;
@@ -1197,6 +1364,25 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
   t("readEditor keeps limit",readEditor().items[0].limit===5);
   limInput.value="3";
   t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
+  t("copy+backup buttons exist",!!$("copyGroupBtn")&&!!$("backupExportBtn")&&!!$("backupImportIn")&&
+    $("copyGroupBtn").textContent.indexOf("複製")>-1);
+  const dup=duplicateGroupData(group);
+  t("duplicate title suffix+open",dup.title===group.title+"（複本）"&&dup.closed===false&&dup.deadline==="");
+  t("duplicate keeps items desc img limit",dup.items.length===3&&dup.items[0].desc===group.items[0].desc&&
+    dup.items[0].img.indexOf("data:image")===0&&dup.items[0].limit===3&&dup.items[0].price===90);
+  t("duplicate keeps photos, no orders",dup.photos.length===2&&Object.keys(dup.orders).length===0);
+  t("duplicate new item ids",dup.items.every((it,i)=>it.id!==group.items[i].id));
+  const backup=buildBackup(allGroups,index,queryOpen);
+  const parsedBackup=parseBackup(JSON.parse(JSON.stringify(backup)));
+  t("backup roundtrip counts",parsedBackup.counts.groups===2&&parsedBackup.counts.items===5&&parsedBackup.counts.orders===3);
+  t("backup keeps desc photo orders",parsedBackup.groups.g1.items[0].desc.length>0&&
+    parsedBackup.groups.g1.photos.length===2&&Object.keys(parsedBackup.groups.g1.orders).length===2);
+  t("backup has no password hash",JSON.stringify(backup).indexOf("teacherHash")===-1);
+  let backupThrew=false;try{parseBackup({hello:1});}catch(e){backupThrew=true;}
+  t("invalid backup rejected",backupThrew);
+  t("backup preview lists conflicts",backupPreviewText(parsedBackup).indexOf("教師團購測試")>-1&&
+    backupPreviewText(parsedBackup).indexOf("已存在")>-1&&
+    backupPreviewText(parsedBackup).indexOf("不會被刪除")>-1);
   t("clear orders button labeled",!!$("clearOrdersBtn")&&$("clearOrdersBtn").textContent.indexOf("保留商品")>-1&&
     $("delGroupBtn").textContent.indexOf("連商品一起刪")>-1&&!$("clearOrdersBtn").disabled);
   const itemsBefore=JSON.stringify(group.items),otherOrders=JSON.stringify(allGroups.g2.orders);
