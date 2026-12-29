@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://tsl-learning-5681f-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
 <style>
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}body{margin:0;overscroll-behavior-y:contain;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#2c3650;line-height:1.55;
+html{-webkit-text-size-adjust:100%;overflow-anchor:none}body{margin:0;overscroll-behavior-y:contain;overflow-anchor:none;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#2c3650;line-height:1.55;
 background:linear-gradient(155deg,#f8f5dc 0%,#eef6da 24%,#e1f2e6 46%,#dbedf8 72%,#e7e3f6 100%);background-attachment:fixed;min-height:100dvh}
 .wrap{max-width:980px;margin:0 auto;padding:20px 16px 64px}
 header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 2px 16px}
@@ -36,6 +36,14 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .cap.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;font-weight:700;box-shadow:0 4px 12px rgba(77,114,168,.25)}
 #multiHint{margin-top:8px;padding:10px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.6}
 #groupSwitchCard{scroll-margin-top:10px}
+.switchWrap{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:700;color:#2c3650;cursor:pointer}
+.switchWrap .switch{position:absolute;opacity:0;width:1px;height:1px}
+.switchTrack{position:relative;flex:0 0 auto;width:46px;height:26px;border-radius:999px;background:#cbd5e1;border:1px solid #aebfd2;transition:background .15s ease}
+.switchTrack::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(44,54,80,.3);transition:left .15s ease}
+.switchWrap .switch:checked+.switchTrack{background:linear-gradient(120deg,#79bd83,#57a3cf);border-color:#57a3cf}
+.switchWrap .switch:checked+.switchTrack::after{left:22px}
+.switchWrap .switch:focus-visible+.switchTrack{outline:3px solid rgba(90,167,214,.45);outline-offset:2px}
+.masked{letter-spacing:.18em;color:#5a6a86}
 #orderSuccessBanner{margin-bottom:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(120deg,#e7f6e9,#eaf4ff);border:1.5px solid #7fbf8f;color:#235c38;font-size:15px;font-weight:700;line-height:1.65}
 #orderSuccessBanner:focus{outline:3px solid rgba(90,167,214,.45);outline-offset:2px}
 #orderSuccessBanner .grand{font-size:19px;color:#272c63}
@@ -258,7 +266,14 @@ td.num,th.num{text-align:right;white-space:nowrap}
 
 
 <section id="queryCard" class="card">
-  <h2>查詢訂單</h2>
+  <div class="row" style="justify-content:space-between">
+    <h2 style="margin:0">查詢訂單</h2>
+    <label class="switchWrap" for="queryHideToggle"><span>隱藏內容</span>
+      <input type="checkbox" id="queryHideToggle" class="switch" checked aria-label="隱藏查詢內容">
+      <span class="switchTrack" aria-hidden="true"></span>
+    </label>
+  </div>
+  <p class="muted" style="margin:6px 0 0">預設隱藏處室、姓名、訂購內容與金額，保護隱私；查自己時可關閉「隱藏內容」顯示。</p>
   <div id="queryBody">
     <div class="row">
       <div><label for="qDept">處室</label><input id="qDept" style="width:140px" placeholder="例：教務處"></div>
@@ -335,6 +350,7 @@ let groupPhotos=[]; // editor state: group-level photos
 let lightIdx=0;
 let editorBaseline="",editorGid="",groupSavedAt=0,groupSaveFailed=false;
 let queryOpen=true; // admin toggle, default open
+let queryHidden=true; // privacy: query results masked by default, toggle to show
 
 function arr(v){ if(Array.isArray(v))return v.filter(x=>x!=null);
   if(v&&typeof v==="object")return Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]).filter(x=>x!=null);
@@ -622,21 +638,45 @@ function showOrderSuccess(v,rec,queued){
     banner.classList.remove("hidden");
   }
   $("doneOverlay").classList.remove("hidden");
-  $("doneCloseBtn").focus();
+  // 先讓數量欄失焦收鍵盤，避免鍵盤收合改變視窗高度把畫面拉回下方
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   scrollToGroupSwitch(false);
+  try{$("doneCloseBtn").focus({preventScroll:true});}catch(e){$("doneCloseBtn").focus();}
 }
 function hideOrderSuccessBanner(){
   const banner=$("orderSuccessBanner");
   if(banner)banner.classList.add("hidden");
 }
+let _switchScrollTimers=[];
+function cancelSwitchScroll(){_switchScrollTimers.forEach(clearTimeout);_switchScrollTimers=[];}
+["touchstart","wheel"].forEach(ev=>window.addEventListener(ev,()=>{
+  // 使用者自己捲動就停掉重複定位，不跟使用者搶畫面（成功視窗開啟中不算）
+  if($("doneOverlay").classList.contains("hidden"))cancelSwitchScroll();
+},{passive:true}));
 function scrollToGroupSwitch(focusBanner){
   const card=$("groupSwitchCard");if(!card)return;
-  // 成功視窗開啟時先立即定位，關閉後已在切換區，不會停在下方或跳走。
-  card.scrollIntoView({behavior:"auto",block:"start"});
-  if(focusBanner){
-    const banner=$("orderSuccessBanner");
-    if(banner&&!banner.classList.contains("hidden"))banner.focus({preventScroll:true});
-  }
+  cancelSwitchScroll();
+  const jump=()=>{
+    // 用絕對位置瞬間定位，不靠 scrollIntoView（手機鍵盤收合／照片載入／
+    // content-visibility 高度估算會讓單次 scrollIntoView 被捲動錨定拉回下方）
+    const top=Math.max(0,card.getBoundingClientRect().top+window.scrollY-10);
+    try{window.scrollTo({top,left:0,behavior:"instant"});}
+    catch(e){window.scrollTo(0,top);}
+  };
+  jump();
+  // 版面還會變（鍵盤收合、照片載入、彈窗關閉），短時間內重複定位確保停在切換區
+  [0,60,180,400,800].forEach(ms=>{
+    _switchScrollTimers.push(setTimeout(()=>{
+      jump();
+      if(focusBanner&&ms===800){
+        const banner=$("orderSuccessBanner");
+        if(banner&&!banner.classList.contains("hidden")){
+          try{banner.focus({preventScroll:true});}catch(e){}
+          jump();
+        }
+      }
+    },ms));
+  });
 }
 function closeOrderSuccess(){
   $("doneOverlay").classList.add("hidden");
@@ -672,12 +712,17 @@ function renderQuery(){
   const merged=computeMergedSummary(allGroups);
   const people=merged.people.filter(p=>(!qd||p.dept.indexOf(qd)>-1)&&(!qn||p.name.indexOf(qn)>-1));
   if(!people.length){$("queryBox").innerHTML='<p class="muted">查不到訂單，請確認處室和姓名。</p>';return;}
-  let h="<div class='scrollx'><table><tr><th>處室</th><th>姓名</th><th>各團訂購內容</th><th class='num'>合併應付</th></tr>";
-  people.forEach(p=>{h+="<tr><td>"+esc(p.dept)+"</td><td>"+esc(p.name)+"</td><td>"+
+  const mask='<span class="masked">•••</span>';
+  let h=(queryHidden?'<p class="muted">共 '+people.length+' 筆，內容已隱藏；關閉上方「隱藏內容」可顯示。</p>':"")+
+    "<div class='scrollx'><table><tr><th>處室</th><th>姓名</th><th>各團訂購內容</th><th class='num'>合併應付</th></tr>";
+  people.forEach(p=>{
+    if(queryHidden){h+="<tr><td>"+mask+"</td><td>"+mask+"</td><td>"+mask+"</td><td class='num'>"+mask+"</td></tr>";return;}
+    h+="<tr><td>"+esc(p.dept)+"</td><td>"+esc(p.name)+"</td><td>"+
     p.rows.map(r=>"<div><strong>"+esc(r.title)+"</strong>："+esc(r.content)+"（"+money(r.amount)+(r.paid?"，已繳":"")+"）</div>").join("")+
     "</td><td class='num'><strong>"+money(p.total)+"</strong></td></tr>";});
   $("queryBox").innerHTML=h+"</table></div>";
 }
+$("queryHideToggle").onchange=e=>{queryHidden=e.target.checked;renderQuery();};
 $("queryBtn").onclick=renderQuery;
 $("queryAllBtn").onclick=()=>{$("qDept").value="";$("qName").value="";renderQuery();};
 let _queryTimer=0;
@@ -757,16 +802,15 @@ $("submitBtn").onclick=async()=>{
     group.orders[writeKey]=rec;allGroups[gid]=group;drafts[gid]=Object.assign({},qty);delete dirtyDrafts[gid];
     setSave("ok","✓ 已儲存 "+nowT());
     $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
-    renderItems();renderCombined();showOrderSuccess(v,rec,false);
+    renderItems();renderCombined();renderTeacher();showOrderSuccess(v,rec,false);
   }catch(e){
     let q=[];try{q=JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(_){}
     q.push({path:"groups/"+gid+"/orders/"+encodeURIComponent(writeKey),val:rec});
     try{localStorage.setItem(queueKey(),JSON.stringify(q));}catch(_){}
     setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
     $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。</span>';
-    showOrderSuccess(v,rec,true);
+    renderTeacher();showOrderSuccess(v,rec,true);
   }
-  renderTeacher();
 };
 
 /* ---------- summary (pure, testable) ---------- */
@@ -1351,13 +1395,13 @@ function selftest(){
   const merged=computeMergedSummary(allGroups);
   const wang=merged.people.find(p=>p.name==="王小明");
   t("merged summary person total",!!wang&&wang.total===550&&wang.status==="部分繳費");
-  const _scrollIntoView=Element.prototype.scrollIntoView,_scrolledTo=[];
-  Element.prototype.scrollIntoView=function(){_scrolledTo.push(this.id||"");};
+  window.scrollTo(0,document.body.scrollHeight);
   $("submitBtn").click();
   t("success modal clear",!$("doneOverlay").classList.contains("hidden")&&
     $("doneDetail").textContent.indexOf("教務處")>-1&&$("doneDetail").textContent.indexOf("合併總金額")>-1);
+  const _cardTop=()=>$("groupSwitchCard").getBoundingClientRect().top;
   t("submit returns to group switch with combined banner",
-    _scrolledTo.indexOf("groupSwitchCard")>-1&&
+    Math.abs(_cardTop()-10)<2&&
     !$("orderSuccessBanner").classList.contains("hidden")&&
     $("orderSuccessBanner").textContent.indexOf("訂單已送出")>-1&&
     $("orderSuccessBanner").textContent.indexOf("$550")>-1&&
@@ -1366,9 +1410,8 @@ function selftest(){
   $("doneCloseBtn").click();
   t("closing success stays at group switch",
     $("doneOverlay").classList.contains("hidden")&&
-    _scrolledTo.filter(id=>id==="groupSwitchCard").length>=2&&
+    Math.abs(_cardTop()-10)<2&&
     !$("orderSuccessBanner").classList.contains("hidden"));
-  Element.prototype.scrollIntoView=_scrollIntoView;
   t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1&&$("summaryBox").innerHTML.indexOf("跨團合併應付")>-1);
   t("only merged people table",$("summaryBox").innerHTML.indexOf("每人應付與繳費")===-1&&
     $("summaryBox").textContent.indexOf("未繳費：")===-1&&!!$("printMergedBtn"));
@@ -1378,6 +1421,13 @@ function selftest(){
   t("print list populated",$("printArea").textContent.indexOf("跨團合併清單")>-1&&
     $("printArea").textContent.indexOf("王小明")>-1&&$("printArea").textContent.indexOf("☐")>-1&&
     $("printArea").querySelectorAll("tbody tr").length===merged.people.length);
+  t("query hidden by default toggle on",queryHidden===true&&$("queryHideToggle").checked===true);
+  $("qDept").value="";$("qName").value="";renderQuery();
+  t("query masked by default",$("queryBox").textContent.indexOf("•••")>-1&&
+    $("queryBox").textContent.indexOf("王小明")===-1&&$("queryBox").textContent.indexOf("教務處")===-1&&
+    $("queryBox").textContent.indexOf("$550")===-1);
+  $("queryHideToggle").checked=false;$("queryHideToggle").dispatchEvent(new Event("change"));
+  t("query toggle shows content",queryHidden===false&&$("queryBox").textContent.indexOf("王小明")>-1);
   $("qDept").value="";$("qName").value="王小明";renderQuery();
   t("query own order",$("queryBox").textContent.indexOf("王小明")>-1&&$("queryBox").textContent.indexOf("陳小華")===-1&&$("queryBox").textContent.indexOf("繳費狀態")===-1);
   $("qDept").value="學務處";$("qName").value="";renderQuery();
@@ -1386,7 +1436,8 @@ function selftest(){
   t("query browse all",$("queryBox").textContent.indexOf("王小明")>-1&&$("queryBox").textContent.indexOf("陳小華")>-1);
   queryOpen=false;teacher=false;renderQuery();
   t("query closed by admin",$("queryBody").classList.contains("hidden")&&!$("queryClosed").classList.contains("hidden"));
-  queryOpen=true;teacher=true;renderTeacher();renderQuery();
+  queryOpen=true;teacher=true;renderTeacher();
+  queryHidden=true;$("queryHideToggle").checked=true;renderQuery();
   renderItems();
   t("product bar removed",!$("productBar"));
   t("summary no status column",$("summaryBox").textContent.indexOf("繳費狀態")===-1&&!!$("summaryBox").querySelector("input.mergedPaid"));
