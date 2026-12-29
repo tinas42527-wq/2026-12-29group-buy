@@ -71,7 +71,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 <header>
   <h1>🛒 班級團購整理</h1>
   <span id="saveCapsule">載入中…</span>
-  <button id="teacherBtn" class="small">🔒 老師管理</button>
+  <button id="teacherBtn" class="small">🔒 管理者</button>
 </header>
 
 <div class="card">
@@ -96,7 +96,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 </section>
 
 <section id="teacherCard" class="card hidden">
-  <h2>老師管理</h2>
+  <h2>管理者</h2>
   <div class="row">
     <button id="newGroupBtn" class="primary">＋ 新增團購</button>
     <button id="toggleClosedBtn">截止／重新開放</button>
@@ -140,7 +140,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
   </div>
 </section>
 
-<p class="muted">提醒：連結不要公開貼到網路上，知道連結的人都能填單；老師管理有密碼鎖，但雲端資料本身不是加密的。</p>
+<p class="muted">提醒：連結不要公開貼到網路上，知道連結的人都能填單；管理者有密碼鎖，但雲端資料本身不是加密的。</p>
 <div id="selftestOut" class="card hidden"></div>
 </div>
 
@@ -226,7 +226,7 @@ function isClosed(){ if(!group)return true; if(group.closed)return true;
 function render(){
   const caps=$("groupCaps");caps.innerHTML="";
   const ids=Object.keys(index);
-  if(!ids.length)caps.innerHTML='<span class="muted">還沒有團購，老師請按右上「老師管理」新增。</span>';
+  if(!ids.length)caps.innerHTML='<span class="muted">還沒有團購，管理者請按右上「管理者」新增。</span>';
   ids.forEach(id=>{const b=document.createElement("button");b.className="cap"+(id===gid?" on":"");
     b.textContent=(index[id].title||"未命名")+(index[id].closed?"（已截止）":"");
     b.onclick=()=>loadGroup(id);caps.appendChild(b);});
@@ -349,20 +349,20 @@ $("teacherBtn").onclick=async()=>{
   try{ if(teacherHash===null)teacherHash=MOCK?"mock":((await dbGet("teacherHash"))||""); }
   catch(e){alert("連不上雲端，請檢查網路。");return;}
   if(!teacherHash){
-    const p1=prompt("第一次使用，請設定老師密碼（至少 4 碼）：");if(p1==null)return;
+    const p1=prompt("第一次使用，請設定管理者密碼（至少 4 碼）：");if(p1==null)return;
     if(p1.length<4){alert("密碼至少 4 碼。");return;}
     const p2=prompt("再輸入一次確認：");if(p1!==p2){alert("兩次密碼不一樣。");return;}
     teacherHash=await sha256(p1);
     if(!MOCK){try{await dbPut("teacherHash",teacherHash);}catch(e){alert("密碼儲存失敗，請檢查網路。");teacherHash="";return;}}
   }else{
-    const p=prompt("請輸入老師密碼：");if(p==null)return;
+    const p=prompt("請輸入管理者密碼：");if(p==null)return;
     if(MOCK){ if(p.length<1){alert("密碼錯誤。");return;} }
     else if(await sha256(p)!==teacherHash){alert("密碼錯誤。");return;}
   }
-  teacher=true;$("teacherBtn").textContent="🔓 老師管理中";
+  teacher=true;$("teacherBtn").textContent="🔓 管理者模式";
   renderTeacher();$("teacherCard").scrollIntoView({behavior:"smooth"});
 };
-$("lockBtn").onclick=()=>{teacher=false;$("teacherBtn").textContent="🔒 老師管理";renderTeacher();};
+$("lockBtn").onclick=()=>{teacher=false;$("teacherBtn").textContent="🔒 管理者";renderTeacher();};
 $("changePwBtn").onclick=async()=>{
   const p1=prompt("新密碼（至少 4 碼）：");if(p1==null)return;
   if(p1.length<4){alert("密碼至少 4 碼。");return;}
