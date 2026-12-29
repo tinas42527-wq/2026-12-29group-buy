@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>班級團購整理</title>
+<title>教師團購整理</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#26324d;
@@ -31,9 +31,14 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 #saveCapsule.busy{background:#fff8e1;border-color:#ecd28a;color:#7a5c00}
 .item{display:flex;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px dashed #d8e2ee}
 .item:last-child{border-bottom:none}
-.item .info{flex:1;min-width:0}
+.item .info{flex:1 1 150px;min-width:0}
 .item .name{font-weight:700;font-size:16px;word-break:break-word}
 .item .spec{font-size:13px;color:#5a6a86}
+.item .desc{font-size:14px;color:#44546e;white-space:pre-wrap;word-break:break-word;margin-top:3px;line-height:1.55}
+.item .photo{width:92px;height:92px;object-fit:contain;border-radius:12px;background:#f4f8fc;border:1px solid #d8e2ee;flex:0 0 auto}
+.editcard{border:1px solid #d8e2ee;border-radius:14px;padding:10px;margin:8px 0;background:rgba(255,255,255,.7)}
+.editcard textarea{min-height:56px}
+.editcard .thumb{width:84px;height:84px;object-fit:contain;border-radius:10px;border:1px solid #d8e2ee;background:#f4f8fc}
 .item .price{color:#2b2f6b;font-weight:700;white-space:nowrap}
 .stepper{display:flex;align-items:center;gap:6px}
 .stepper button{width:40px;height:40px;padding:0;font-size:20px;border-radius:12px}
@@ -61,6 +66,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 @media(max-width:560px){
  button{height:34px;font-size:13.5px}
  .item{flex-wrap:wrap}
+ .item .photo{width:76px;height:76px}
  .subtotal{width:auto;margin-left:auto}
  th,td{padding:7px 4px;font-size:13.5px}
 }
@@ -69,7 +75,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 <body>
 <div class="wrap">
 <header>
-  <h1>🛒 班級團購整理</h1>
+  <h1>🛒 教師團購整理</h1>
   <span id="saveCapsule">載入中…</span>
   <button id="teacherBtn" class="small">🔒 管理者</button>
 </header>
@@ -82,8 +88,8 @@ td.num,th.num{text-align:right;white-space:nowrap}
 <section id="studentCard" class="card">
   <h2>填單</h2>
   <div class="row">
-    <div><label for="seatIn">座號</label><input id="seatIn" inputmode="numeric" style="width:90px" placeholder="例：6"></div>
-    <div style="flex:1;min-width:150px"><label for="nameIn">姓名（要和名單一字不差）</label><input id="nameIn" style="width:100%" placeholder="姓名"></div>
+    <div><label for="deptIn">處室</label><input id="deptIn" list="deptList" style="width:140px" placeholder="例：教務處"><datalist id="deptList"><option value="教務處"><option value="學務處"><option value="總務處"><option value="輔導室"><option value="人事室"><option value="會計室"><option value="校長室"><option value="圖書館"><option value="幼兒園"></datalist></div>
+    <div style="flex:1;min-width:150px"><label for="nameIn">姓名</label><input id="nameIn" style="width:100%" placeholder="姓名"></div>
     <button id="loadMineBtn" style="margin-top:22px">讀取我的訂單</button>
   </div>
   <p id="mineMsg" class="muted"></p>
@@ -111,24 +117,22 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <div style="flex:2;min-width:200px"><label>說明（繳費方式等）</label><input id="fNote" style="width:100%"></div>
   </div>
 
-  <label>品項（名稱／規格／價格）</label>
+  <label>品項（名稱／規格／價格／敘述／照片）</label>
   <div id="itemEditor"></div>
   <button id="addItemBtn" class="small">＋ 加品項</button>
 
-  <label>學生名單（一行一位：「座號 姓名」或只寫姓名自動編號）</label>
-  <textarea id="fRoster" placeholder="1 王小明&#10;2 陳小華"></textarea>
   <div class="row" style="margin-top:10px">
     <button id="saveGroupBtn" class="primary">儲存團購設定</button>
     <span class="muted">改品項價格會影響已填訂單金額，改前先想清楚。</span>
   </div>
 
-  <h2 style="margin-top:22px">分享給學生</h2>
+  <h2 style="margin-top:22px">分享給同仁</h2>
   <div id="qrBox">
     <div id="qr"></div>
     <div style="flex:1;min-width:220px">
       <input id="shareLink" readonly style="width:100%">
       <div class="row" style="margin-top:8px"><button id="copyLinkBtn" class="small">複製連結</button>
-      <span class="muted">學生掃 QR 直接進這個團購填單。</span></div>
+      <span class="muted">同仁掃 QR 直接進這個團購填單。</span></div>
     </div>
   </div>
 
@@ -162,16 +166,16 @@ let group=null;        // current group full data
 let gid=params.get("g")||"";
 let teacher=false;
 let teacherHash=null;  // null=unknown, ""=not set
-let myQty={};          // itemId -> qty (student form)
-let loadedSeat="";
+let myQty={};          // itemId -> qty (order form)
+let loadedKey="";
+let itemImgs={}; // itemId -> compressed dataURL (editor state)
 
 function arr(v){ if(Array.isArray(v))return v.filter(x=>x!=null);
   if(v&&typeof v==="object")return Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]).filter(x=>x!=null);
   return []; }
 function normGroup(g,id){ g=g&&typeof g==="object"?g:{};
   return {id,title:g.title||"未命名團購",deadline:g.deadline||"",note:g.note||"",closed:!!g.closed,
-    items:arr(g.items).map((it,i)=>({id:String(it.id||("i"+i)),name:String(it.name||""),spec:String(it.spec||""),price:+it.price||0})),
-    roster:arr(g.roster).map(r=>({seat:String(r.seat||""),name:String(r.name||"")})),
+    items:arr(g.items).map((it,i)=>({id:String(it.id||("i"+i)),name:String(it.name||""),spec:String(it.spec||""),price:+it.price||0,desc:String(it.desc||""),img:String(it.img||"")})),
     orders:(g.orders&&typeof g.orders==="object")?g.orders:{},
     createdAt:g.createdAt||0}; }
 function setSave(state,text){const c=$("saveCapsule");c.textContent=text;
@@ -186,12 +190,12 @@ async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEn
 
 /* ---------- mock data for verification ---------- */
 function mockData(){
-  index={g1:{title:"校外教學團購",deadline:"",closed:false},g2:{title:"畢業紀念冊",deadline:"",closed:true}};
-  group=normGroup({title:"校外教學團購",note:"錢交給總務股長",items:[
-    {id:"a",name:"便當",spec:"雞腿",price:90},{id:"b",name:"飲料",spec:"紅茶",price:30},
+  index={g1:{title:"教師團購測試",deadline:"",closed:false},g2:{title:"畢業紀念冊",deadline:"",closed:true}};
+  group=normGroup({title:"教師團購測試",note:"錢交給總務處",items:[
+    {id:"a",name:"便當",spec:"雞腿",price:90,desc:"現做熱便當，附湯與水果。",img:"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90'%3E%3Crect width='120' height='90' fill='%23f2c879'/%3E%3Ccircle cx='60' cy='45' r='26' fill='%23c96f4a'/%3E%3C/svg%3E"},
+    {id:"b",name:"飲料",spec:"紅茶",price:30,desc:"微糖去冰。"},
     {id:"c",name:"帽子",spec:"藍色",price:150}],
-    roster:[{seat:"1",name:"王小明"},{seat:"2",name:"陳小華"},{seat:"3",name:"林小美"}],
-    orders:{"1":{name:"王小明",qty:{a:1,b:2},paid:true},"2":{name:"陳小華",qty:{a:1,c:1},paid:false}}},"g1");
+    orders:{"k1":{dept:"教務處",name:"王小明",qty:{a:1,b:2},paid:true},"k2":{dept:"學務處",name:"陳小華",qty:{a:1,c:1},paid:false}}},"g1");
   gid="g1";
 }
 
@@ -212,7 +216,7 @@ async function loadAll(){
   render();
 }
 async function loadGroup(id){
-  gid=id;myQty={};loadedSeat="";$("mineMsg").textContent="";
+  gid=id;myQty={};loadedKey="";$("mineMsg").textContent="";
   setSave("busy","載入中…");
   try{ group=MOCK?group:normGroup(await dbGet("groups/"+gid),gid); setSave("ok","✓ 已載入 "+nowT()); }
   catch(e){ setSave("bad","⚠ 載入失敗"); }
@@ -245,8 +249,10 @@ function renderItems(){
   group.items.forEach(it=>{
     const q=myQty[it.id]||0;
     const div=document.createElement("div");div.className="item";
-    div.innerHTML='<div class="info"><div class="name">'+esc(it.name)+'</div>'+
-      (it.spec?'<div class="spec">'+esc(it.spec)+"</div>":"")+'</div>'+
+    div.innerHTML=(it.img?'<img class="photo" alt="" src="'+esc(it.img)+'">':"")+
+      '<div class="info"><div class="name">'+esc(it.name)+'</div>'+
+      (it.spec?'<div class="spec">'+esc(it.spec)+"</div>":"")+
+      (it.desc?'<div class="desc">'+esc(it.desc)+"</div>":"")+'</div>'+
       '<div class="price">'+money(it.price)+"</div>"+
       '<div class="stepper"><button data-act="-" aria-label="減少">−</button>'+
       '<input inputmode="numeric" value="'+q+'" aria-label="數量">'+
@@ -267,22 +273,18 @@ function myAmount(){ if(!group)return 0;
   return group.items.reduce((s,it)=>s+(myQty[it.id]||0)*it.price,0); }
 function updateTotal(){$("myTotal").textContent=money(myAmount());}
 
-/* ---------- student submit ---------- */
-function verifyStudent(){
-  const seat=$("seatIn").value.trim(),name=$("nameIn").value.trim();
-  if(!seat||!name)return{err:"請填座號和姓名。"};
-  if(group.roster.length){
-    const r=group.roster.find(r=>String(r.seat)===seat);
-    if(!r)return{err:"名單裡沒有 "+seat+" 號，請確認座號。"};
-    if(r.name!==name)return{err:seat+" 號姓名和名單不一樣，請確認（要一字不差）。"};
-  }
-  return{seat,name};
+/* ---------- order submit ---------- */
+function orderKey(dept,name){return encodeURIComponent(dept+"|"+name).replace(/%/g,"~");}
+function readIdentity(){
+  const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
+  if(!dept||!name)return{err:"請填處室和姓名。"};
+  return{dept,name,key:orderKey(dept,name)};
 }
 $("loadMineBtn").onclick=()=>{
-  if(!group)return;const v=verifyStudent();
+  if(!group)return;const v=readIdentity();
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
-  const o=group.orders[v.seat];
-  myQty=o&&o.qty?Object.assign({},o.qty):{};loadedSeat=v.seat;
+  const o=group.orders[v.key];
+  myQty=o&&o.qty?Object.assign({},o.qty):{};loadedKey=v.key;
   $("mineMsg").innerHTML=o?'<span class="ok">已讀取你之前的訂單，改完再按送出。</span>'
     :'<span class="muted">你還沒填過，選好數量按送出。</span>';
   renderItems();
@@ -298,21 +300,21 @@ function flushQueue(){
 }
 $("submitBtn").onclick=async()=>{
   if(!group||isClosed())return;
-  const v=verifyStudent();
+  const v=readIdentity();
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
   const qty={};Object.keys(myQty).forEach(k=>{if(myQty[k]>0)qty[k]=myQty[k];});
-  const prev=group.orders[v.seat]||{};
-  const rec={name:v.name,qty,paid:!!prev.paid,updatedAt:Date.now()};
+  const prev=group.orders[v.key]||{};
+  const rec={dept:v.dept,name:v.name,qty,paid:!!prev.paid,updatedAt:Date.now()};
   setSave("busy","儲存中…");
-  if(MOCK){group.orders[v.seat]=rec;setSave("ok","✓ 已儲存 "+nowT());
+  if(MOCK){group.orders[v.key]=rec;setSave("ok","✓ 已儲存 "+nowT());
     $("mineMsg").innerHTML='<span class="ok">送出成功，總金額 '+money(myAmount())+"。</span>";renderTeacher();return;}
   try{
-    await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(v.seat),rec);
-    group.orders[v.seat]=rec;setSave("ok","✓ 已儲存 "+nowT());
+    await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(v.key),rec);
+    group.orders[v.key]=rec;setSave("ok","✓ 已儲存 "+nowT());
     $("mineMsg").innerHTML='<span class="ok">送出成功，總金額 '+money(myAmount())+"。</span>";
   }catch(e){
     let q=[];try{q=JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(_){}
-    q.push({path:"groups/"+gid+"/orders/"+encodeURIComponent(v.seat),val:rec});
+    q.push({path:"groups/"+gid+"/orders/"+encodeURIComponent(v.key),val:rec});
     try{localStorage.setItem(queueKey(),JSON.stringify(q));}catch(_){}
     setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
     $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。</span>';
@@ -325,21 +327,19 @@ function computeSummary(g){
   const itemTotals=g.items.map(it=>({id:it.id,name:it.name,spec:it.spec,price:it.price,qty:0,amount:0}));
   const byId={};itemTotals.forEach(t=>byId[t.id]=t);
   const people=[];
-  Object.keys(g.orders||{}).forEach(seat=>{
-    const o=g.orders[seat]||{};let amount=0;const lines=[];
+  Object.keys(g.orders||{}).forEach(key=>{
+    const o=g.orders[key]||{};let amount=0;const lines=[];
     Object.keys(o.qty||{}).forEach(iid=>{const q=+o.qty[iid]||0;if(q<=0||!byId[iid])return;
       byId[iid].qty+=q;byId[iid].amount+=q*byId[iid].price;amount+=q*byId[iid].price;
       lines.push({itemId:iid,qty:q});});
-    people.push({seat:String(seat),name:o.name||"",amount,paid:!!o.paid,lines});
+    people.push({key:String(key),dept:o.dept||"",name:o.name||"",amount,paid:!!o.paid,lines});
   });
-  people.sort((a,b)=>(+a.seat||0)-(+b.seat||0));
-  const rosterSeats=new Set(g.roster.map(r=>String(r.seat)));
-  const notOrdered=g.roster.filter(r=>!g.orders[String(r.seat)]);
+  people.sort((a,b)=>(a.dept+a.name).localeCompare(b.dept+b.name,"zh-Hant"));
   return{itemTotals,people,
     grand:itemTotals.reduce((s,t)=>s+t.amount,0),
     unpaid:people.filter(p=>p.amount>0&&!p.paid),
     paidSum:people.filter(p=>p.paid).reduce((s,p)=>s+p.amount,0),
-    notOrdered,rosterCount:rosterSeats.size};
+    };
 }
 function csvCell(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 
@@ -371,16 +371,51 @@ $("changePwBtn").onclick=async()=>{
   if(!MOCK)try{await dbPut("teacherHash",teacherHash);}catch(e){alert("儲存失敗。");return;}
   alert("密碼已變更。");
 };
+async function compressImage(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
+    let w=img.naturalWidth,h=img.naturalHeight;
+    const scale=Math.min(1,900/Math.max(w,h));w=Math.round(w*scale);h=Math.round(h*scale);
+    const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+    const cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,w,h);cx.drawImage(img,0,0,w,h);
+    let q=0.85,out=cv.toDataURL("image/jpeg",q);
+    while(out.length*3/4>120*1024&&q>0.35){q-=0.1;out=cv.toDataURL("image/jpeg",q);}
+    if(out.length*3/4>120*1024){ // shrink once more
+      const cv2=document.createElement("canvas");cv2.width=Math.round(w*0.7);cv2.height=Math.round(h*0.7);
+      const c2=cv2.getContext("2d");c2.fillStyle="#fff";c2.fillRect(0,0,cv2.width,cv2.height);
+      c2.drawImage(cv,0,0,cv2.width,cv2.height);out=cv2.toDataURL("image/jpeg",0.7);}
+    return out;
+  }finally{URL.revokeObjectURL(url);}
+}
 function itemRow(it){
-  const div=document.createElement("div");div.className="editrow";div.dataset.id=it.id;
-  div.innerHTML='<input class="nm" placeholder="品項名稱" value="'+esc(it.name)+'">'+
+  if(it.img)itemImgs[it.id]=it.img;
+  const div=document.createElement("div");div.className="editcard";div.dataset.id=it.id;
+  div.innerHTML='<div class="editrow"><input class="nm" placeholder="品項名稱" value="'+esc(it.name)+'">'+
     '<input class="sp" placeholder="規格（可空）" value="'+esc(it.spec)+'">'+
     '<input class="price" inputmode="numeric" placeholder="價格" value="'+(it.price||"")+'">'+
-    '<button class="small" type="button">刪除</button>';
-  div.querySelector("button").onclick=()=>div.remove();
+    '<button class="small del" type="button">刪除品項</button></div>'+
+    '<textarea class="desc" placeholder="產品敘述（成分、口味、保存方式等，可空）">'+esc(it.desc||"")+'</textarea>'+
+    '<div class="row" style="margin-top:6px"><span class="thumbBox"></span>'+
+    '<label class="small" style="margin:0">照片 <input type="file" class="photoIn" accept="image/*"></label>'+
+    '<button class="small rmPhoto" type="button">移除照片</button>'+
+    '<span class="muted photoMsg"></span></div>';
+  const thumbBox=div.querySelector(".thumbBox"),msg=div.querySelector(".photoMsg");
+  const showThumb=()=>{thumbBox.innerHTML=itemImgs[it.id]?'<img class="thumb" alt="" src="'+esc(itemImgs[it.id])+'">':"";};
+  showThumb();
+  div.querySelector(".del").onclick=()=>{delete itemImgs[it.id];div.remove();};
+  div.querySelector(".rmPhoto").onclick=()=>{delete itemImgs[it.id];showThumb();msg.textContent="已移除照片，儲存後生效。";};
+  div.querySelector(".photoIn").onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;
+    msg.textContent="照片處理中…";
+    try{const out=await compressImage(f);itemImgs[it.id]=out;showThumb();
+      msg.textContent="照片已加入（約 "+Math.round(out.length*3/4/1024)+" KB），按儲存團購設定生效。";}
+    catch(err){msg.textContent="照片讀取失敗，請換一張。";}
+    e.target.value="";
+  };
   return div;
 }
-$("addItemBtn").onclick=()=>$("itemEditor").appendChild(itemRow({id:"i"+Date.now().toString(36),name:"",spec:"",price:""}));
+$("addItemBtn").onclick=()=>$("itemEditor").appendChild(itemRow({id:"i"+Date.now().toString(36)+Math.floor(Math.random()*999),name:"",spec:"",price:"",desc:"",img:""}));
 function renderTeacher(){
   const card=$("teacherCard");
   if(!teacher||!group){card.classList.add("hidden");return;}
@@ -391,8 +426,7 @@ function renderTeacher(){
   }
   renderTeacher._filled=gid;
   $("fTitle").value=group.title;$("fDeadline").value=group.deadline||"";$("fNote").value=group.note||"";
-  const ed=$("itemEditor");ed.innerHTML="";group.items.forEach(it=>ed.appendChild(itemRow(it)));
-  $("fRoster").value=group.roster.map(r=>r.seat+" "+r.name).join("\n");
+  itemImgs={};const ed=$("itemEditor");ed.innerHTML="";group.items.forEach(it=>ed.appendChild(itemRow(it)));
   $("toggleClosedBtn").textContent=group.closed?"重新開放填單":"截止填單";
   const link=location.origin+location.pathname+"?g="+encodeURIComponent(gid);
   $("shareLink").value=link;
@@ -408,43 +442,39 @@ function renderSummary(){
     "</td><td class='num'><strong>"+t.qty+"</strong></td><td class='num'>"+money(t.amount)+"</td></tr>";});
   h+="<tr><th colspan='4'>總計</th><th class='num'>"+money(s.grand)+"</th></tr></table></div>";
   h+="<h3 style='margin:16px 0 6px'>每人應付與繳費（已收 "+money(s.paidSum)+"／應收 "+money(s.grand)+"）</h3>"+
-     "<div class='scrollx'><table><tr><th>座號</th><th>姓名</th><th>訂了什麼</th><th class='num'>應付</th><th>已繳費</th></tr>";
+     "<div class='scrollx'><table><tr><th>處室</th><th>姓名</th><th>訂了什麼</th><th class='num'>應付</th><th>已繳費</th></tr>";
   const nameOf={};group.items.forEach(it=>nameOf[it.id]=it.name+(it.spec?"（"+it.spec+"）":""));
   s.people.forEach(p=>{
-    h+="<tr><td>"+esc(p.seat)+"</td><td>"+esc(p.name)+"</td><td>"+
+    h+="<tr><td>"+esc(p.dept)+"</td><td>"+esc(p.name)+"</td><td>"+
       p.lines.map(l=>esc(nameOf[l.itemId]||l.itemId)+"×"+l.qty).join("、")+
       "</td><td class='num'>"+money(p.amount)+"</td><td>"+
-      '<input type="checkbox" data-seat="'+esc(p.seat)+'" '+(p.paid?"checked":"")+' style="width:22px;height:22px"></td></tr>';
+      '<input type="checkbox" data-key="'+esc(p.key)+'" '+(p.paid?"checked":"")+' style="width:22px;height:22px"></td></tr>';
   });
   h+="</table></div>";
-  if(s.unpaid.length)h+='<p class="warn">未繳費：'+s.unpaid.map(p=>esc(p.seat)+"號"+esc(p.name)+"（"+money(p.amount)+"）").join("、")+"</p>";
+  if(s.unpaid.length)h+='<p class="warn">未繳費：'+s.unpaid.map(p=>esc(p.dept)+" "+esc(p.name)+"（"+money(p.amount)+"）").join("、")+"</p>";
   else if(s.people.length)h+='<p class="ok">全部繳清了 🎉</p>';
-  if(s.notOrdered.length)h+='<p class="muted">還沒填單（'+s.notOrdered.length+"人）："+
-    s.notOrdered.map(r=>esc(r.seat)+"號"+esc(r.name)).join("、")+"</p>";
   $("summaryBox").innerHTML=h;
   $("summaryBox").querySelectorAll("input[type=checkbox]").forEach(cb=>{
     cb.onchange=async()=>{
-      const seat=cb.dataset.seat;group.orders[seat].paid=cb.checked;
+      const key=cb.dataset.key;group.orders[key].paid=cb.checked;
       setSave("busy","儲存中…");
       if(MOCK){setSave("ok","✓ 已儲存 "+nowT());renderSummary();return;}
-      try{await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(seat)+"/paid",cb.checked);
+      try{await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(key)+"/paid",cb.checked);
         setSave("ok","✓ 已儲存 "+nowT());}
-      catch(e){group.orders[seat].paid=!cb.checked;cb.checked=!cb.checked;
+      catch(e){group.orders[key].paid=!cb.checked;cb.checked=!cb.checked;
         setSave("bad","⚠ 繳費狀態儲存失敗，請重試");}
       renderSummary();
     };
   });
 }
 function readEditor(){
-  const items=[...$("itemEditor").querySelectorAll(".editrow")].map(r=>({
+  const items=[...$("itemEditor").querySelectorAll(".editcard")].map(r=>({
     id:r.dataset.id,name:r.querySelector(".nm").value.trim(),
-    spec:r.querySelector(".sp").value.trim(),price:+r.querySelector(".price").value||0}))
+    spec:r.querySelector(".sp").value.trim(),price:+r.querySelector(".price").value||0,
+    desc:r.querySelector(".desc").value.trim(),img:itemImgs[r.dataset.id]||""}))
     .filter(it=>it.name);
-  const roster=$("fRoster").value.split(/\n/).map(s=>s.trim()).filter(Boolean).map((line,i)=>{
-    const m=line.match(/^(\d+)[\s、.．]+(.+)$/);
-    return m?{seat:m[1],name:m[2].trim()}:{seat:String(i+1),name:line};});
   return{title:$("fTitle").value.trim()||"未命名團購",deadline:$("fDeadline").value,
-    note:$("fNote").value.trim(),items,roster};
+    note:$("fNote").value.trim(),items};
 }
 async function saveGroup(){
   const data=Object.assign({},group,readEditor());
@@ -453,7 +483,7 @@ async function saveGroup(){
   if(MOCK){setSave("ok","✓ 已儲存 "+nowT());renderTeacher._filled="";render();return;}
   try{
     await dbPatch("groups/"+gid,{title:group.title,deadline:group.deadline,note:group.note,closed:group.closed,
-      items:group.items,roster:group.roster,createdAt:group.createdAt}); // PATCH: never clobber student orders
+      items:group.items,createdAt:group.createdAt}); // PATCH: never clobber orders
     await dbPut("index/"+gid,index[gid]);
     setSave("ok","✓ 已儲存 "+nowT());
   }catch(e){setSave("bad","⚠ 儲存失敗，請檢查網路再按一次儲存");}
@@ -464,7 +494,7 @@ $("newGroupBtn").onclick=async()=>{
   const title=prompt("新團購標題：","新團購");if(title==null)return;
   const id="g"+Date.now().toString(36);
   const g={title:title.trim()||"新團購",deadline:"",note:"",closed:false,
-    items:[{id:"i1",name:"",spec:"",price:0}],roster:group?group.roster:[],orders:{},createdAt:Date.now()};
+    items:[{id:"i1",name:"",spec:"",price:0,desc:"",img:""}],orders:{},createdAt:Date.now()};
   index[id]={title:g.title,deadline:"",closed:false};
   if(!MOCK){setSave("busy","儲存中…");
     try{await dbPut("groups/"+id,g);await dbPut("index/"+id,index[id]);setSave("ok","✓ 已儲存 "+nowT());}
@@ -496,10 +526,10 @@ $("refreshBtn").onclick=()=>loadGroup(gid);
 $("csvBtn").onclick=()=>{
   const s=computeSummary(group);
   const nameOf={};group.items.forEach(it=>nameOf[it.id]=it.name+(it.spec?"（"+it.spec+"）":""));
-  let rows=[["團購",group.title],[],["品項彙總"],["品項","規格","單價","總數量","金額"]];
-  s.itemTotals.forEach(t=>rows.push([t.name,t.spec,t.price,t.qty,t.amount]));
-  rows.push(["總計","","","",s.grand],[],["每人明細"],["座號","姓名","訂購內容","應付","已繳費"]);
-  s.people.forEach(p=>rows.push([p.seat,p.name,
+  let rows=[["團購",group.title],[],["品項彙總"],["品項","規格","敘述","單價","總數量","金額"]];
+  s.itemTotals.forEach(t=>{const it=group.items.find(x=>x.id===t.id)||{};rows.push([t.name,t.spec,it.desc||"",t.price,t.qty,t.amount]);});
+  rows.push(["總計","","","","",s.grand],[],["每人明細"],["處室","姓名","訂購內容","應付","已繳費"]);
+  s.people.forEach(p=>rows.push([p.dept,p.name,
     p.lines.map(l=>(nameOf[l.itemId]||l.itemId)+"×"+l.qty).join("、"),p.amount,p.paid?"是":"否"]));
   const csv="\ufeff"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n");
   const a=document.createElement("a");
@@ -515,17 +545,19 @@ function selftest(){
   t("item totals qty",s.itemTotals[0].qty===2&&s.itemTotals[1].qty===2&&s.itemTotals[2].qty===1);
   t("grand total",s.grand===2*90+2*30+150);
   t("paid sum",s.paidSum===150);
-  t("unpaid list",s.unpaid.length===1&&s.unpaid[0].seat==="2");
-  t("not ordered",s.notOrdered.length===1&&s.notOrdered[0].seat==="3");
+  t("unpaid list",s.unpaid.length===1&&s.unpaid[0].dept==="學務處");
+  t("people dept+name",s.people.length===2&&s.people[0].dept==="教務處");
+  t("item desc+img kept",group.items[0].desc.length>0&&group.items[0].img.indexOf("data:image")===0);
+  t("photo shown, no empty frame",$("itemList").querySelectorAll("img.photo").length===1);
+  t("desc shown",$("itemList").textContent.indexOf("現做熱便當")>-1);
   t("csv escape",csvCell('a,"b"')==='"a,""b"""');
   t("esc",esc('<img onerror="x">').indexOf("<img")===-1);
-  const ng=normGroup({items:{"0":{id:"x",name:"A",price:10},"1":{id:"y",name:"B",price:20}},
-    roster:{"0":{seat:"1",name:"甲"}},orders:{}},"z");
-  t("firebase object arrays normalized",ng.items.length===2&&ng.roster.length===1);
-  $("seatIn").value="1";$("nameIn").value="王小明";
-  t("verify ok",!verifyStudent().err);
-  $("nameIn").value="王小華";
-  t("verify name mismatch blocked",!!verifyStudent().err);
+  const ng=normGroup({items:{"0":{id:"x",name:"A",price:10,desc:"d",img:"data:image/jpeg;base64,AA"},"1":{id:"y",name:"B",price:20}},orders:{}},"z");
+  t("firebase object arrays normalized",ng.items.length===2&&ng.items[0].desc==="d");
+  $("deptIn").value="教務處";$("nameIn").value="王小明";
+  t("identity ok no roster",!readIdentity().err&&readIdentity().key===orderKey("教務處","王小明"));
+  $("nameIn").value="";
+  t("identity empty blocked",!!readIdentity().err);
   myQty={a:2,b:1};t("my amount",myAmount()===210);
   teacher=true;renderTeacher();
   t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1);
