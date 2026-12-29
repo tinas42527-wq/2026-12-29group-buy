@@ -41,6 +41,11 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .item .info{flex:1 1 150px;min-width:0}
 .item .name{font-weight:700;font-size:16px;word-break:break-word}
 .item .spec{font-size:13px;color:#5a6a86}
+.item .stock{display:inline-block;margin-top:4px;font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;background:#e8f5e9;border:1px solid #a5d6a7;color:#2e6b34}
+.item .stock.low{background:#fff8e1;border-color:#ecd28a;color:#7a5c00}
+.item .stock.out{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
+.stepper button:disabled{opacity:.35;cursor:not-allowed}
+.editrow input.limit{flex:0 0 150px}
 .item .desc{font-size:14px;color:#44546e;white-space:pre-wrap;word-break:break-word;margin-top:3px;line-height:1.55}
 .item .photo{width:92px;height:92px;object-fit:contain;border-radius:12px;background:#f4f8fc;border:1px solid #d8e2ee;flex:0 0 auto}
 .editcard{border:1px solid #d8e2ee;border-radius:14px;padding:10px;margin:8px 0;background:rgba(255,255,255,.7)}
@@ -153,7 +158,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <div class="row"><label class="small" style="margin:0;font-size:14px">📷 上傳多張照片 <input type="file" id="groupPhotoIn" accept="image/*" multiple></label>
   <span class="muted" id="groupPhotoMsg"></span></div>
 
-  <label>品項（名稱／規格／價格／敘述／照片）</label>
+  <label>品項（名稱／規格／價格／限量／敘述／照片）</label>
   <div id="itemEditor"></div>
   <button id="addItemBtn" class="small">＋ 加品項</button>
 
@@ -295,6 +300,7 @@ function normGroup(g,id){ g=g&&typeof g==="object"?g:{};
         spec:String(it.spec||it.variant||""),
         price:parseFloat(String(it.price==null?(it.amount==null?"":it.amount):it.price).replace(/[^0-9.]/g,""))||0,
         desc:String(it.desc||it.description||it.detail||""),
+        limit:Math.max(0,parseInt(it.limit==null?(it.stock==null?(it.maxQty==null?0:it.maxQty):it.stock):it.limit)||0),
         img:String(it.img||it.photo||it.image||"")};}),
     orders:(g.orders&&typeof g.orders==="object")?g.orders:{},
     createdAt:g.createdAt||0,updatedAt:g.updatedAt||0}; }
@@ -307,7 +313,7 @@ function editorSnapshot(){
   if(!group||editorGid!==gid&&!$("itemEditor").querySelector(".editcard"))return "";
   const rows=[...$("itemEditor").querySelectorAll(".editcard")].map(r=>({
     id:r.dataset.id,name:r.querySelector(".nm").value,spec:r.querySelector(".sp").value,
-    price:r.querySelector(".price").value,desc:r.querySelector(".desc").value,
+    price:r.querySelector(".price").value,limit:r.querySelector(".limit").value,desc:r.querySelector(".desc").value,
     img:itemImgs[r.dataset.id]||""}));
   return JSON.stringify({title:$("fTitle").value,deadline:$("fDeadline").value,note:$("fNote").value,
     items:rows,photos:groupPhotos});
@@ -339,8 +345,8 @@ async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEn
 function mockData(){
   index={g1:{title:"教師團購測試",deadline:"",closed:false},g2:{title:"畢業紀念冊",deadline:"",closed:false}};
   group=normGroup({title:"教師團購測試",note:"錢交給總務處",items:[
-    {id:"a",name:"便當",spec:"雞腿",price:90,desc:"現做熱便當，附湯與水果。",img:"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90'%3E%3Crect width='120' height='90' fill='%23f2c879'/%3E%3Ccircle cx='60' cy='45' r='26' fill='%23c96f4a'/%3E%3C/svg%3E"},
-    {id:"b",name:"飲料",spec:"紅茶",price:30,desc:"微糖去冰。"},
+    {id:"a",name:"便當",spec:"雞腿",price:90,limit:3,desc:"現做熱便當，附湯與水果。",img:"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90'%3E%3Crect width='120' height='90' fill='%23f2c879'/%3E%3Ccircle cx='60' cy='45' r='26' fill='%23c96f4a'/%3E%3C/svg%3E"},
+    {id:"b",name:"飲料",spec:"紅茶",price:30,limit:2,desc:"微糖去冰。"},
     {id:"c",name:"帽子",spec:"藍色",price:150}],
     photos:["data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150'%3E%3Crect width='200' height='150' fill='%23a8d8b9'/%3E%3C/svg%3E","data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150'%3E%3Crect width='200' height='150' fill='%23a8c8e8'/%3E%3C/svg%3E"],orders:{"k1":{dept:"教務處",name:"王小明",qty:{a:1,b:2},paid:true},"k2":{dept:"學務處",name:"陳小華",qty:{a:1,c:1},paid:false}},updatedAt:Date.now()},"g1");
   allGroups={g1:group,g2:normGroup({title:"畢業紀念冊",items:[
@@ -420,6 +426,35 @@ function render(){
     im.src=src;im.alt="團購照片"+(i+1);im.onclick=()=>openLight(i);wall.appendChild(im);});
   renderItems();renderTeacher();renderCombined();renderQuery();
 }
+function itemOrderedQty(g,itemId,excludeDept,excludeName){
+  let total=0,own=0;
+  Object.keys((g&&g.orders)||{}).forEach(key=>{const o=g.orders[key]||{};
+    const q=Math.max(0,parseInt((o.qty||{})[itemId])||0);total+=q;
+    if(excludeDept&&excludeName&&(o.dept||"")===excludeDept&&(o.name||"")===excludeName)own+=q;});
+  return{total,own,others:total-own};
+}
+function itemLimitInfo(g,it,dept,name){
+  const limit=Math.max(0,parseInt(it&&it.limit)||0);
+  if(!limit)return{limit:0,ordered:0,own:0,others:0,remaining:Infinity,maxForMe:999,soldOut:false};
+  const o=itemOrderedQty(g,it.id,dept,name);
+  const remaining=Math.max(0,limit-o.total);
+  const maxForMe=Math.max(0,limit-o.others);
+  return{limit,ordered:o.total,own:o.own,others:o.others,remaining,maxForMe,soldOut:maxForMe<=0};
+}
+function limitViolations(g,qty,dept,name){
+  if(!g)return[];
+  return g.items.map(it=>{const info=itemLimitInfo(g,it,dept,name);const req=Math.max(0,parseInt((qty||{})[it.id])||0);
+    return{it,info,req};}).filter(x=>x.info.limit>0&&x.req>x.info.maxForMe);
+}
+function stockText(it,selected){
+  const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
+  const info=itemLimitInfo(group,it,dept,name);
+  if(!info.limit)return"";
+  const after=Math.max(0,info.limit-info.others-Math.max(0,selected||0));
+  if(info.soldOut)return"⛔ 已售完（限量 "+info.limit+"，已訂 "+info.ordered+"）";
+  if(after<=0)return"限量 "+info.limit+"｜已訂 "+info.ordered+"｜剩餘 0（已選滿）";
+  return"限量 "+info.limit+"｜已訂 "+info.ordered+"｜剩餘 "+after+(info.own?"（含你已訂 "+info.own+"）":"");
+}
 function renderItems(){
   const box=$("itemList");box.innerHTML="";
   if(!group){box.innerHTML='<p class="muted">目前沒有可填的團購。</p>';$("myTotal").textContent="$0";return;}
@@ -429,15 +464,32 @@ function renderItems(){
     div.innerHTML=(it.img?'<img class="photo" alt="" src="'+esc(it.img)+'">':"")+
       '<div class="info"><div class="name">'+esc(it.name)+'</div>'+
       (it.spec?'<div class="spec">'+esc(it.spec)+"</div>":"")+
-      (it.desc?'<div class="desc">'+esc(it.desc)+"</div>":"")+'</div>'+
+      (it.desc?'<div class="desc">'+esc(it.desc)+"</div>":"")+
+      (it.limit?'<div><span class="stock"></span></div>':"")+'</div>'+
           '<div class="price">'+(it.price>0?money(it.price):"價格待定")+"</div>"+
       '<div class="stepper"><button data-act="-" aria-label="減少">−</button>'+
       '<input inputmode="numeric" value="'+q+'" aria-label="數量">'+
       '<button data-act="+" aria-label="增加">＋</button></div>'+
       '<div class="subtotal">'+money(q*it.price)+"</div>";
     const input=div.querySelector("input");
-    const set=v=>{v=Math.max(0,Math.min(999,parseInt(v)||0));myQty[it.id]=v;drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;input.value=v;
-      div.querySelector(".subtotal").textContent=money(v*it.price);updateTotal();};
+    const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
+    const info=itemLimitInfo(group,it,dept,name);
+    const stockEl=div.querySelector(".stock");
+    const paintStock=v=>{if(!stockEl)return;stockEl.textContent=stockText(it,v);
+      const after=info.limit?Math.max(0,info.limit-info.others-v):Infinity;
+      stockEl.className="stock"+(info.soldOut?" out":after<=2?" low":"");};
+    paintStock(q);
+    if(info.limit)input.max=info.maxForMe;
+    const plusBtn=div.querySelector('[data-act="+"]');
+    if(plusBtn)plusBtn.disabled=!!info.limit&&q>=info.maxForMe;
+    if(info.soldOut&&q<=0)input.disabled=true;
+    const set=v=>{v=Math.max(0,Math.min(999,parseInt(v)||0));
+      if(info.limit&&v>info.maxForMe){v=info.maxForMe;
+        $("mineMsg").innerHTML='<span class="warn">「'+esc(it.name)+'」限量 '+info.limit+'，目前最多還能訂 '+info.maxForMe+'，已自動調整。</span>';}
+      myQty[it.id]=v;drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;input.value=v;
+      div.querySelector(".subtotal").textContent=money(v*it.price);paintStock(v);
+      if(plusBtn)plusBtn.disabled=!!info.limit&&v>=info.maxForMe;
+      updateTotal();};
     div.querySelectorAll("button").forEach(b=>b.onclick=()=>set((myQty[it.id]||0)+(b.dataset.act==="+"?1:-1)));
     input.onchange=()=>set(input.value);
     box.appendChild(div);
@@ -587,22 +639,40 @@ $("submitBtn").onclick=async()=>{
   const v=readIdentity();
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
   const qty={};Object.keys(myQty).forEach(k=>{if(myQty[k]>0)qty[k]=myQty[k];});
-  const prev=(findOrderEntry(group,v.dept,v.name)||{}).order||{};
+  if(!MOCK&&group.items.some(it=>it.limit>0)){
+    setSave("busy","確認剩餘數量中…");
+    try{const fresh=normGroup(await dbGet("groups/"+gid),gid);
+      group.orders=fresh.orders;allGroups[gid]=group;}
+    catch(e){setSave("bad","⚠ 連不上雲端，無法確認限量剩餘，請連上網路再送出");
+      $("mineMsg").innerHTML='<span class="warn">限量品項需要連上雲端確認剩餘數量，這次沒有送出。</span>';return;}
+  }
+  const violations=limitViolations(group,qty,v.dept,v.name);
+  if(violations.length){
+    violations.forEach(x=>{myQty[x.it.id]=x.info.maxForMe;});
+    drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;renderItems();
+    const msg=violations.map(x=>"「"+x.it.name+"」限量 "+x.info.limit+"，已訂 "+x.info.ordered+"，你最多還能訂 "+x.info.maxForMe).join("；");
+    setSave("bad","⚠ 超過限量，訂單沒有送出");
+    $("mineMsg").innerHTML='<span class="warn">超過限量，訂單沒有送出：'+esc(msg)+'。數量已調整，請確認後再送出。</span>';
+    return;
+  }
+  const prevEntry=findOrderEntry(group,v.dept,v.name);
+  const prev=(prevEntry||{}).order||{};
+  const writeKey=prevEntry?prevEntry.key:v.key; // overwrite legacy-key order instead of duplicating
   const rec={dept:v.dept,name:v.name,qty,paid:!!prev.paid,updatedAt:Date.now()};
   setSave("busy","儲存中…");
-  if(MOCK){group.orders[v.key]=rec;allGroups[gid]=group;drafts[gid]=Object.assign({},qty);delete dirtyDrafts[gid];
+  if(MOCK){group.orders[writeKey]=rec;allGroups[gid]=group;drafts[gid]=Object.assign({},qty);delete dirtyDrafts[gid];
     setSave("ok","✓ 已儲存 "+nowT());
     $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
-    renderTeacher();renderCombined();showOrderSuccess(v,rec,false);return;}
+    renderTeacher();renderItems();renderCombined();showOrderSuccess(v,rec,false);return;}
   try{
-    await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(v.key),rec);
-    group.orders[v.key]=rec;allGroups[gid]=group;drafts[gid]=Object.assign({},qty);delete dirtyDrafts[gid];
+    await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(writeKey),rec);
+    group.orders[writeKey]=rec;allGroups[gid]=group;drafts[gid]=Object.assign({},qty);delete dirtyDrafts[gid];
     setSave("ok","✓ 已儲存 "+nowT());
     $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
-    renderCombined();showOrderSuccess(v,rec,false);
+    renderItems();renderCombined();showOrderSuccess(v,rec,false);
   }catch(e){
     let q=[];try{q=JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(_){}
-    q.push({path:"groups/"+gid+"/orders/"+encodeURIComponent(v.key),val:rec});
+    q.push({path:"groups/"+gid+"/orders/"+encodeURIComponent(writeKey),val:rec});
     try{localStorage.setItem(queueKey(),JSON.stringify(q));}catch(_){}
     setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
     $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。</span>';
@@ -613,7 +683,7 @@ $("submitBtn").onclick=async()=>{
 
 /* ---------- summary (pure, testable) ---------- */
 function computeSummary(g){
-  const itemTotals=g.items.map(it=>({id:it.id,name:it.name,spec:it.spec,price:it.price,qty:0,amount:0}));
+  const itemTotals=g.items.map(it=>({id:it.id,name:it.name,spec:it.spec,price:it.price,limit:Math.max(0,parseInt(it.limit)||0),qty:0,amount:0}));
   const byId={};itemTotals.forEach(t=>byId[t.id]=t);
   const people=[];
   Object.keys(g.orders||{}).forEach(key=>{
@@ -623,6 +693,7 @@ function computeSummary(g){
       lines.push({itemId:iid,qty:q});});
     people.push({key:String(key),dept:o.dept||"",name:o.name||"",amount,paid:!!o.paid,lines});
   });
+  itemTotals.forEach(t=>{t.remaining=t.limit?Math.max(0,t.limit-t.qty):null;t.soldOut=!!t.limit&&t.qty>=t.limit;});
   people.sort((a,b)=>(a.dept+a.name).localeCompare(b.dept+b.name,"zh-Hant"));
   return{itemTotals,people,
     grand:itemTotals.reduce((s,t)=>s+t.amount,0),
@@ -721,6 +792,7 @@ function itemRow(it){
   div.innerHTML='<div class="editrow"><input class="nm" placeholder="品項名稱" value="'+esc(it.name)+'">'+
     '<input class="sp" placeholder="規格（可空）" value="'+esc(it.spec)+'">'+
     '<input class="price" inputmode="numeric" placeholder="價格" value="'+(it.price||"")+'">'+
+    '<input class="limit" inputmode="numeric" min="0" placeholder="限量（0或空＝不限量）" title="限量：0或空白代表不限量" value="'+(it.limit||"")+'">'+
     '<button class="small del" type="button">刪除品項</button></div>'+
     '<label style="margin:6px 0 2px">品項說明</label>'+
     '<textarea class="desc" placeholder="產品說明（成分、口味、保存方式等，可空）">'+esc(it.desc||"")+'</textarea>'+
@@ -750,7 +822,7 @@ $("addItemBtn").onclick=async()=>{
     if(first){first.scrollIntoView({behavior:"smooth",block:"center"});first.focus();}
     return;
   }
-  const row=itemRow({id:"i"+Date.now().toString(36)+Math.floor(Math.random()*999),name:"",spec:"",price:"",desc:"",img:""});
+  const row=itemRow({id:"i"+Date.now().toString(36)+Math.floor(Math.random()*999),name:"",spec:"",price:"",limit:"",desc:"",img:""});
   $("itemEditor").appendChild(row);markGroupDirty();
   row.scrollIntoView({behavior:"smooth",block:"center"});
   row.querySelector(".nm").focus();
@@ -814,9 +886,9 @@ function renderTeacher(){
 function renderSummary(){
   if(!teacher||!group)return;
   const s=computeSummary(group);
-  let h="<h3 style='margin:6px 0'>品項彙總（給店家）</h3><div class='scrollx'><table><tr><th>品項</th><th>規格</th><th class='num'>單價</th><th class='num'>總數量</th><th class='num'>金額</th></tr>";
+  let h="<h3 style='margin:6px 0'>品項彙總（給店家）</h3><div class='scrollx'><table><tr><th>品項</th><th>規格</th><th class='num'>單價</th><th class='num'>已訂／限量</th><th class='num'>金額</th></tr>";
   s.itemTotals.forEach(t=>{h+="<tr><td>"+esc(t.name)+"</td><td>"+esc(t.spec)+"</td><td class='num'>"+money(t.price)+
-    "</td><td class='num'><strong>"+t.qty+"</strong></td><td class='num'>"+money(t.amount)+"</td></tr>";});
+    "</td><td class='num'><strong>"+t.qty+" / "+(t.limit?t.limit+"（剩 "+t.remaining+(t.soldOut?"，已售完":"")+"）":"不限量")+"</strong></td><td class='num'>"+money(t.amount)+"</td></tr>";});
   h+="<tr><th colspan='4'>總計</th><th class='num'>"+money(s.grand)+"</th></tr></table></div>";
   if(group&&gid)allGroups[gid]=group;
   const merged=computeMergedSummary(allGroups);
@@ -868,7 +940,7 @@ function renderSummary(){
 function readEditor(){
   const items=[...$("itemEditor").querySelectorAll(".editcard")].map(r=>({
     id:r.dataset.id,name:r.querySelector(".nm").value.trim(),
-    spec:r.querySelector(".sp").value.trim(),price:+r.querySelector(".price").value||0,
+    spec:r.querySelector(".sp").value.trim(),price:+r.querySelector(".price").value||0,limit:Math.max(0,parseInt(r.querySelector(".limit").value)||0),
     desc:r.querySelector(".desc").value.trim(),img:itemImgs[r.dataset.id]||""}))
     .filter(it=>it.name);
   return{title:$("fTitle").value.trim()||"未命名團購",deadline:$("fDeadline").value,
@@ -878,12 +950,14 @@ async function saveGroup(){
   const bad=[...$("itemEditor").querySelectorAll(".editcard")].find(r=>
     !r.querySelector(".nm").value.trim()&&
     (r.querySelector(".desc").value.trim()||r.querySelector(".sp").value.trim()||
-     r.querySelector(".price").value.trim()||itemImgs[r.dataset.id]));
+     r.querySelector(".price").value.trim()||r.querySelector(".limit").value.trim()||itemImgs[r.dataset.id]));
   if(bad){alert("有品項還沒填「品項名稱」，說明和照片會存不進去，請先填名稱再儲存。");
     bad.scrollIntoView({behavior:"smooth",block:"center"});bad.querySelector(".nm").focus();return;}
   const ed=readEditor();
   if(!ed.items.length){alert("還沒有品項：請在品項卡填「品項名稱」和價格，再儲存。");
     const nm=$("itemEditor").querySelector(".nm");if(nm){nm.scrollIntoView({behavior:"smooth",block:"center"});nm.focus();}return;}
+  const overLimit=ed.items.find(it=>it.limit>0&&itemOrderedQty(group,it.id).total>it.limit);
+  if(overLimit&&!confirm("「"+overLimit.name+"」已訂 "+itemOrderedQty(group,overLimit.id).total+"，比新限量 "+overLimit.limit+" 還多，儲存後會顯示已售完。確定儲存？"))return;
   const zero=ed.items.find(it=>!(it.price>0));
   if(zero&&!confirm("「"+zero.name+"」價格是 0，同仁會看到價格待定。確定儲存？"))return;
   const savedAt=Date.now();
@@ -912,7 +986,7 @@ async function createGroup(){
   const title=prompt("新團購標題：","新團購");if(title==null)return false;
   const id="g"+Date.now().toString(36);
   const g={title:title.trim()||"新團購",deadline:"",note:"",closed:false,
-    items:[{id:"i1",name:title.trim()||"新團購",spec:"",price:0,desc:"",img:""}],photos:[],orders:{},createdAt:Date.now(),updatedAt:Date.now()};
+    items:[{id:"i1",name:title.trim()||"新團購",spec:"",price:0,limit:0,desc:"",img:""}],photos:[],orders:{},createdAt:Date.now(),updatedAt:Date.now()};
   index[id]={title:g.title,deadline:"",closed:false};
   if(!MOCK){setSave("busy","儲存中…");
     try{await dbPut("groups/"+id,g);await dbPut("index/"+id,index[id]);setSave("ok","✓ 已儲存 "+nowT());}
@@ -949,9 +1023,9 @@ $("refreshBtn").onclick=()=>loadGroup(gid);
 $("csvBtn").onclick=()=>{
   const s=computeSummary(group);
   const nameOf={};group.items.forEach(it=>nameOf[it.id]=it.name+(it.spec?"（"+it.spec+"）":""));
-  let rows=[["團購",group.title],[],["品項彙總"],["品項","規格","敘述","單價","總數量","金額"]];
-  s.itemTotals.forEach(t=>{const it=group.items.find(x=>x.id===t.id)||{};rows.push([t.name,t.spec,it.desc||"",t.price,t.qty,t.amount]);});
-  rows.push(["總計","","","","",s.grand],[],["每人明細"],["處室","姓名","訂購內容","應付","已繳費"]);
+  let rows=[["團購",group.title],[],["品項彙總"],["品項","規格","敘述","單價","已訂","限量","剩餘","金額"]];
+  s.itemTotals.forEach(t=>{const it=group.items.find(x=>x.id===t.id)||{};rows.push([t.name,t.spec,it.desc||"",t.price,t.qty,t.limit||"不限量",t.limit?t.remaining:"",t.amount]);});
+  rows.push(["總計","","","","","","",s.grand],[],["每人明細"],["處室","姓名","訂購內容","應付","已繳費"]);
   s.people.forEach(p=>rows.push([p.dept,p.name,
     p.lines.map(l=>(nameOf[l.itemId]||l.itemId)+"×"+l.qty).join("、"),p.amount,p.paid?"是":"否"]));
   const mergedCsv=computeMergedSummary(allGroups);
@@ -1058,6 +1132,44 @@ function selftest(){
   t("single group hint hidden",$("multiHint").classList.contains("hidden")&&
     $("groupCaps").querySelectorAll(".todo").length===0);
   index=_index;$("deptIn").value=_dept;$("nameIn").value=_name;drafts=_drafts;myQty=_myQty;renderCaps();
+  // limit tests (mock: a limit3 ordered2, b limit2 ordered2 sold out, c unlimited)
+  group.orders={"k1":{dept:"教務處",name:"王小明",qty:{a:1,b:2},paid:true},"k2":{dept:"學務處",name:"陳小華",qty:{a:1,c:1},paid:false}};
+  allGroups[gid]=group;renderSummary();
+  const limA=itemLimitInfo(group,group.items[0],"","");
+  t("limit remaining",limA.limit===3&&limA.ordered===2&&limA.remaining===1&&limA.maxForMe===1&&!limA.soldOut);
+  const limB=itemLimitInfo(group,group.items[1],"","");
+  t("limit sold out",limB.limit===2&&limB.remaining===0&&limB.soldOut);
+  t("unlimited item",itemLimitInfo(group,group.items[2],"","").limit===0);
+  t("summary ordered/limit",s.itemTotals[0].qty===2&&s.itemTotals[0].limit===3&&s.itemTotals[0].remaining===1&&s.itemTotals[1].soldOut);
+  t("summary shows ordered/limit",$("summaryBox").textContent.indexOf("2 / 3")>-1&&$("summaryBox").textContent.indexOf("已售完")>-1);
+  $("deptIn").value="";$("nameIn").value="";myQty={};renderItems();
+  t("order page remaining+soldout",$("itemList").textContent.indexOf("剩餘 1")>-1&&$("itemList").textContent.indexOf("已售完")>-1);
+  const plusB=$("item-b").querySelector('[data-act="+"]');
+  t("sold out plus disabled",plusB.disabled&&$("item-b").querySelector("input").disabled);
+  $("item-a").querySelector('[data-act="+"]').click();
+  const aInput=$("item-a").querySelector("input");aInput.value="5";aInput.dispatchEvent(new Event("change",{bubbles:true}));
+  t("stepper capped at remaining",myQty.a===1&&$("item-a").querySelector('[data-act="+"]').disabled&&$("mineMsg").textContent.indexOf("最多還能訂 1")>-1);
+  // own order releases quantity: 王小明 already ordered a1 b2, others a1 b0
+  const ownA=itemLimitInfo(group,group.items[0],"教務處","王小明");
+  const ownB=itemLimitInfo(group,group.items[1],"教務處","王小明");
+  t("own order released in max",ownA.own===1&&ownA.maxForMe===2&&ownB.own===2&&ownB.maxForMe===2&&!ownB.soldOut);
+  t("over limit blocked check",limitViolations(group,{a:3},"教務處","王小明").length===1&&
+    limitViolations(group,{a:2,b:2},"教務處","王小明").length===0&&
+    limitViolations(group,{b:1},"總務處","新人").length===1);
+  $("deptIn").value="總務處";$("nameIn").value="新人";myQty={b:1};drafts[gid]={b:1};renderItems();
+  const ordersBefore=JSON.stringify(group.orders);
+  $("submitBtn").click();
+  t("over limit submit blocked",JSON.stringify(group.orders)===ordersBefore&&myQty.b===0&&
+    $("mineMsg").textContent.indexOf("超過限量，訂單沒有送出")>-1);
+  // modifying own order down releases for others
+  $("deptIn").value="教務處";$("nameIn").value="王小明";myQty={a:1,b:1};drafts[gid]={a:1,b:1};
+  $("submitBtn").click();$("doneCloseBtn").click();
+  const afterB=itemLimitInfo(group,group.items[1],"","");
+  t("modify releases quantity",afterB.ordered===1&&afterB.remaining===1&&!afterB.soldOut);
+  t("editor limit input",!!$("itemEditor").querySelector("input.limit"));
+  const limInput=$("itemEditor").querySelector(".editcard .limit");limInput.value="5";
+  t("readEditor keeps limit",readEditor().items[0].limit===5);
+  limInput.value="3";
   t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
   const box=$("selftestOut");box.classList.remove("hidden");
   box.innerHTML="<h2>Selftest: "+pass+" pass / "+fail+" fail</h2><pre>"+esc(out.join("\n"))+"</pre>";
