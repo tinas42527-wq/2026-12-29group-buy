@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>班級團購整理</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#26324d;
+background:linear-gradient(160deg,#f4f9e2 0%,#e3f2e4 30%,#dcedf7 62%,#e6e2f5 100%);min-height:100dvh}
+.wrap{max-width:980px;margin:0 auto;padding:14px 14px 60px}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 12px}
+h1{font-size:clamp(22px,5vw,30px);color:#2b2f6b;margin:0;flex:1;min-width:180px}
+.card{background:rgba(255,255,255,.92);border:1px solid #d8e2ee;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 10px rgba(60,80,140,.07)}
+h2{font-size:18px;color:#2b2f6b;margin:0 0 10px}
+button{font:inherit;cursor:pointer;border:1px solid #b9cbe0;background:linear-gradient(180deg,#ffffff,#eef4fb);color:#26324d;
+border-radius:999px;padding:0 16px;height:36px;font-size:14px}
+button:active{transform:translateY(1px)}
+button.primary{background:linear-gradient(120deg,#7fc98a,#5aa7d6);color:#fff;border-color:#5aa7d6;font-weight:700}
+button.danger{background:linear-gradient(120deg,#f2a65a,#e07a5f);color:#fff;border-color:#e07a5f}
+button.small{height:32px;font-size:13px;padding:0 12px}
+input,textarea,select{font:inherit;border:1px solid #b9cbe0;border-radius:10px;padding:9px 11px;background:#fff;color:#26324d;max-width:100%}
+textarea{width:100%;min-height:110px;line-height:1.6}
+label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.caps{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:thin}
+.cap{flex:0 0 auto;height:34px;padding:0 16px;border-radius:999px;border:1px solid #b9cbe0;background:#fff;font-size:14px}
+.cap.on{background:linear-gradient(120deg,#4a6fa5,#6b5ca5);color:#fff;border-color:#4a6fa5;font-weight:700}
+#saveCapsule{font-size:13px;padding:6px 12px;border-radius:999px;background:#e8f5e9;border:1px solid #a5d6a7;color:#2e6b34}
+#saveCapsule.bad{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
+#saveCapsule.busy{background:#fff8e1;border-color:#ecd28a;color:#7a5c00}
+.item{display:flex;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px dashed #d8e2ee}
+.item:last-child{border-bottom:none}
+.item .info{flex:1;min-width:0}
+.item .name{font-weight:700;font-size:16px;word-break:break-word}
+.item .spec{font-size:13px;color:#5a6a86}
+.item .price{color:#2b2f6b;font-weight:700;white-space:nowrap}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:40px;height:40px;padding:0;font-size:20px;border-radius:12px}
+.stepper input{width:58px;text-align:center;font-size:17px;padding:8px 2px}
+.subtotal{width:76px;text-align:right;font-weight:700;color:#2e6b34}
+.totalbar{position:sticky;bottom:0;background:rgba(255,255,255,.96);border-top:2px solid #b9cbe0;
+padding:12px 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.totalbar .amt{font-size:22px;font-weight:800;color:#2b2f6b;flex:1}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid #e2eaf3;text-align:left;vertical-align:top}
+th{color:#2b2f6b;background:#eef4fb}
+td.num,th.num{text-align:right;white-space:nowrap}
+.scrollx{overflow-x:auto}
+.muted{color:#5a6a86;font-size:13px}
+.warn{color:#a33b2e;font-weight:700}
+.ok{color:#2e6b34;font-weight:700}
+.badge{display:inline-block;font-size:12px;padding:2px 9px;border-radius:999px;background:#e3f2e4;border:1px solid #a5d6a7;color:#2e6b34}
+.badge.closed{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
+.editrow{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
+.editrow input{flex:1;min-width:90px}
+.editrow input.price{flex:0 0 96px}
+#qrBox{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+#qrBox img,#qrBox canvas{border:8px solid #fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.hidden{display:none!important}
+@media(max-width:560px){
+ button{height:34px;font-size:13.5px}
+ .item{flex-wrap:wrap}
+ .subtotal{width:auto;margin-left:auto}
+ th,td{padding:7px 4px;font-size:13.5px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>🛒 班級團購整理</h1>
+  <span id="saveCapsule">載入中…</span>
+  <button id="teacherBtn" class="small">🔒 老師管理</button>
+</header>
+
+<div class="card">
+  <div class="row"><strong>團購：</strong><div class="caps" id="groupCaps" style="flex:1"></div></div>
+  <div id="groupHead" style="margin-top:8px"></div>
+</div>
+
+<section id="studentCard" class="card">
+  <h2>填單</h2>
+  <div class="row">
+    <div><label for="seatIn">座號</label><input id="seatIn" inputmode="numeric" style="width:90px" placeholder="例：6"></div>
+    <div style="flex:1;min-width:150px"><label for="nameIn">姓名（要和名單一字不差）</label><input id="nameIn" style="width:100%" placeholder="姓名"></div>
+    <button id="loadMineBtn" style="margin-top:22px">讀取我的訂單</button>
+  </div>
+  <p id="mineMsg" class="muted"></p>
+  <div id="itemList"></div>
+  <div class="totalbar">
+    <span>總金額</span><span class="amt" id="myTotal">$0</span>
+    <button id="submitBtn" class="primary">送出訂單</button>
+  </div>
+  <p class="muted">數量填 0 就是不買；送出後還可以再改，重新送出會覆蓋舊訂單。</p>
+</section>
+
+<section id="teacherCard" class="card hidden">
+  <h2>老師管理</h2>
+  <div class="row">
+    <button id="newGroupBtn" class="primary">＋ 新增團購</button>
+    <button id="toggleClosedBtn">截止／重新開放</button>
+    <button id="delGroupBtn" class="danger">刪除這個團購</button>
+    <button id="changePwBtn" class="small">變更密碼</button>
+    <button id="lockBtn" class="small">🔓 鎖定離開</button>
+  </div>
+
+  <label>團購標題</label><input id="fTitle" style="width:100%">
+  <div class="row">
+    <div style="flex:1;min-width:180px"><label>截止時間</label><input id="fDeadline" type="datetime-local" style="width:100%"></div>
+    <div style="flex:2;min-width:200px"><label>說明（繳費方式等）</label><input id="fNote" style="width:100%"></div>
+  </div>
+
+  <label>品項（名稱／規格／價格）</label>
+  <div id="itemEditor"></div>
+  <button id="addItemBtn" class="small">＋ 加品項</button>
+
+  <label>學生名單（一行一位：「座號 姓名」或只寫姓名自動編號）</label>
+  <textarea id="fRoster" placeholder="1 王小明&#10;2 陳小華"></textarea>
+  <div class="row" style="margin-top:10px">
+    <button id="saveGroupBtn" class="primary">儲存團購設定</button>
+    <span class="muted">改品項價格會影響已填訂單金額，改前先想清楚。</span>
+  </div>
+
+  <h2 style="margin-top:22px">分享給學生</h2>
+  <div id="qrBox">
+    <div id="qr"></div>
+    <div style="flex:1;min-width:220px">
+      <input id="shareLink" readonly style="width:100%">
+      <div class="row" style="margin-top:8px"><button id="copyLinkBtn" class="small">複製連結</button>
+      <span class="muted">學生掃 QR 直接進這個團購填單。</span></div>
+    </div>
+  </div>
+
+  <h2 style="margin-top:22px">彙總</h2>
+  <div id="summaryBox"></div>
+  <div class="row" style="margin-top:12px">
+    <button id="csvBtn" class="primary">匯出 CSV</button>
+    <button id="refreshBtn">重新整理資料</button>
+  </div>
+</section>
+
+<p class="muted">提醒：連結不要公開貼到網路上，知道連結的人都能填單；老師管理有密碼鎖，但雲端資料本身不是加密的。</p>
+<div id="selftestOut" class="card hidden"></div>
+</div>
+
+<script>/* QRCode qrcodejs 1.0.0 MIT davidshimjs */
+var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this.parsedData=[];for(var b=[],d=0,e=this.data.length;e>d;d++){var f=this.data.charCodeAt(d);f>65536?(b[0]=240|(1835008&f)>>>18,b[1]=128|(258048&f)>>>12,b[2]=128|(4032&f)>>>6,b[3]=128|63&f):f>2048?(b[0]=224|(61440&f)>>>12,b[1]=128|(4032&f)>>>6,b[2]=128|63&f):f>128?(b[0]=192|(1984&f)>>>6,b[1]=128|63&f):b[0]=f,this.parsedData=this.parsedData.concat(b)}this.parsedData.length!=this.data.length&&(this.parsedData.unshift(191),this.parsedData.unshift(187),this.parsedData.unshift(239))}function b(a,b){this.typeNumber=a,this.errorCorrectLevel=b,this.modules=null,this.moduleCount=0,this.dataCache=null,this.dataList=[]}function i(a,b){if(void 0==a.length)throw new Error(a.length+"/"+b);for(var c=0;c<a.length&&0==a[c];)c++;this.num=new Array(a.length-c+b);for(var d=0;d<a.length-c;d++)this.num[d]=a[d+c]}function j(a,b){this.totalCount=a,this.dataCount=b}function k(){this.buffer=[],this.length=0}function m(){return"undefined"!=typeof CanvasRenderingContext2D}function n(){var a=!1,b=navigator.userAgent;return/android/i.test(b)&&(a=!0,aMat=b.toString().match(/android ([0-9]\.[0-9])/i),aMat&&aMat[1]&&(a=parseFloat(aMat[1]))),a}function r(a,b){for(var c=1,e=s(a),f=0,g=l.length;g>=f;f++){var h=0;switch(b){case d.L:h=l[f][0];break;case d.M:h=l[f][1];break;case d.Q:h=l[f][2];break;case d.H:h=l[f][3]}if(h>=e)break;c++}if(c>l.length)throw new Error("Too long data");return c}function s(a){var b=encodeURI(a).toString().replace(/\%[0-9a-fA-F]{2}/g,"a");return b.length+(b.length!=a?3:0)}a.prototype={getLength:function(){return this.parsedData.length},write:function(a){for(var b=0,c=this.parsedData.length;c>b;b++)a.put(this.parsedData[b],8)}},b.prototype={addData:function(b){var c=new a(b);this.dataList.push(c),this.dataCache=null},isDark:function(a,b){if(0>a||this.moduleCount<=a||0>b||this.moduleCount<=b)throw new Error(a+","+b);return this.modules[a][b]},getModuleCount:function(){return this.moduleCount},make:function(){this.makeImpl(!1,this.getBestMaskPattern())},makeImpl:function(a,c){this.moduleCount=4*this.typeNumber+17,this.modules=new Array(this.moduleCount);for(var d=0;d<this.moduleCount;d++){this.modules[d]=new Array(this.moduleCount);for(var e=0;e<this.moduleCount;e++)this.modules[d][e]=null}this.setupPositionProbePattern(0,0),this.setupPositionProbePattern(this.moduleCount-7,0),this.setupPositionProbePattern(0,this.moduleCount-7),this.setupPositionAdjustPattern(),this.setupTimingPattern(),this.setupTypeInfo(a,c),this.typeNumber>=7&&this.setupTypeNumber(a),null==this.dataCache&&(this.dataCache=b.createData(this.typeNumber,this.errorCorrectLevel,this.dataList)),this.mapData(this.dataCache,c)},setupPositionProbePattern:function(a,b){for(var c=-1;7>=c;c++)if(!(-1>=a+c||this.moduleCount<=a+c))for(var d=-1;7>=d;d++)-1>=b+d||this.moduleCount<=b+d||(this.modules[a+c][b+d]=c>=0&&6>=c&&(0==d||6==d)||d>=0&&6>=d&&(0==c||6==c)||c>=2&&4>=c&&d>=2&&4>=d?!0:!1)},getBestMaskPattern:function(){for(var a=0,b=0,c=0;8>c;c++){this.makeImpl(!0,c);var d=f.getLostPoint(this);(0==c||a>d)&&(a=d,b=c)}return b},createMovieClip:function(a,b,c){var d=a.createEmptyMovieClip(b,c),e=1;this.make();for(var f=0;f<this.modules.length;f++)for(var g=f*e,h=0;h<this.modules[f].length;h++){var i=h*e,j=this.modules[f][h];j&&(d.beginFill(0,100),d.moveTo(i,g),d.lineTo(i+e,g),d.lineTo(i+e,g+e),d.lineTo(i,g+e),d.endFill())}return d},setupTimingPattern:function(){for(var a=8;a<this.moduleCount-8;a++)null==this.modules[a][6]&&(this.modules[a][6]=0==a%2);for(var b=8;b<this.moduleCount-8;b++)null==this.modules[6][b]&&(this.modules[6][b]=0==b%2)},setupPositionAdjustPattern:function(){for(var a=f.getPatternPosition(this.typeNumber),b=0;b<a.length;b++)for(var c=0;c<a.length;c++){var d=a[b],e=a[c];if(null==this.modules[d][e])for(var g=-2;2>=g;g++)for(var h=-2;2>=h;h++)this.modules[d+g][e+h]=-2==g||2==g||-2==h||2==h||0==g&&0==h?!0:!1}},setupTypeNumber:function(a){for(var b=f.getBCHTypeNumber(this.typeNumber),c=0;18>c;c++){var d=!a&&1==(1&b>>c);this.modules[Math.floor(c/3)][c%3+this.moduleCount-8-3]=d}for(var c=0;18>c;c++){var d=!a&&1==(1&b>>c);this.modules[c%3+this.moduleCount-8-3][Math.floor(c/3)]=d}},setupTypeInfo:function(a,b){for(var c=this.errorCorrectLevel<<3|b,d=f.getBCHTypeInfo(c),e=0;15>e;e++){var g=!a&&1==(1&d>>e);6>e?this.modules[e][8]=g:8>e?this.modules[e+1][8]=g:this.modules[this.moduleCount-15+e][8]=g}for(var e=0;15>e;e++){var g=!a&&1==(1&d>>e);8>e?this.modules[8][this.moduleCount-e-1]=g:9>e?this.modules[8][15-e-1+1]=g:this.modules[8][15-e-1]=g}this.modules[this.moduleCount-8][8]=!a},mapData:function(a,b){for(var c=-1,d=this.moduleCount-1,e=7,g=0,h=this.moduleCount-1;h>0;h-=2)for(6==h&&h--;;){for(var i=0;2>i;i++)if(null==this.modules[d][h-i]){var j=!1;g<a.length&&(j=1==(1&a[g]>>>e));var k=f.getMask(b,d,h-i);k&&(j=!j),this.modules[d][h-i]=j,e--,-1==e&&(g++,e=7)}if(d+=c,0>d||this.moduleCount<=d){d-=c,c=-c;break}}}},b.PAD0=236,b.PAD1=17,b.createData=function(a,c,d){for(var e=j.getRSBlocks(a,c),g=new k,h=0;h<d.length;h++){var i=d[h];g.put(i.mode,4),g.put(i.getLength(),f.getLengthInBits(i.mode,a)),i.write(g)}for(var l=0,h=0;h<e.length;h++)l+=e[h].dataCount;if(g.getLengthInBits()>8*l)throw new Error("code length overflow. ("+g.getLengthInBits()+">"+8*l+")");for(g.getLengthInBits()+4<=8*l&&g.put(0,4);0!=g.getLengthInBits()%8;)g.putBit(!1);for(;;){if(g.getLengthInBits()>=8*l)break;if(g.put(b.PAD0,8),g.getLengthInBits()>=8*l)break;g.put(b.PAD1,8)}return b.createBytes(g,e)},b.createBytes=function(a,b){for(var c=0,d=0,e=0,g=new Array(b.length),h=new Array(b.length),j=0;j<b.length;j++){var k=b[j].dataCount,l=b[j].totalCount-k;d=Math.max(d,k),e=Math.max(e,l),g[j]=new Array(k);for(var m=0;m<g[j].length;m++)g[j][m]=255&a.buffer[m+c];c+=k;var n=f.getErrorCorrectPolynomial(l),o=new i(g[j],n.getLength()-1),p=o.mod(n);h[j]=new Array(n.getLength()-1);for(var m=0;m<h[j].length;m++){var q=m+p.getLength()-h[j].length;h[j][m]=q>=0?p.get(q):0}}for(var r=0,m=0;m<b.length;m++)r+=b[m].totalCount;for(var s=new Array(r),t=0,m=0;d>m;m++)for(var j=0;j<b.length;j++)m<g[j].length&&(s[t++]=g[j][m]);for(var m=0;e>m;m++)for(var j=0;j<b.length;j++)m<h[j].length&&(s[t++]=h[j][m]);return s};for(var c={MODE_NUMBER:1,MODE_ALPHA_NUM:2,MODE_8BIT_BYTE:4,MODE_KANJI:8},d={L:1,M:0,Q:3,H:2},e={PATTERN000:0,PATTERN001:1,PATTERN010:2,PATTERN011:3,PATTERN100:4,PATTERN101:5,PATTERN110:6,PATTERN111:7},f={PATTERN_POSITION_TABLE:[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],G15:1335,G18:7973,G15_MASK:21522,getBCHTypeInfo:function(a){for(var b=a<<10;f.getBCHDigit(b)-f.getBCHDigit(f.G15)>=0;)b^=f.G15<<f.getBCHDigit(b)-f.getBCHDigit(f.G15);return(a<<10|b)^f.G15_MASK},getBCHTypeNumber:function(a){for(var b=a<<12;f.getBCHDigit(b)-f.getBCHDigit(f.G18)>=0;)b^=f.G18<<f.getBCHDigit(b)-f.getBCHDigit(f.G18);return a<<12|b},getBCHDigit:function(a){for(var b=0;0!=a;)b++,a>>>=1;return b},getPatternPosition:function(a){return f.PATTERN_POSITION_TABLE[a-1]},getMask:function(a,b,c){switch(a){case e.PATTERN000:return 0==(b+c)%2;case e.PATTERN001:return 0==b%2;case e.PATTERN010:return 0==c%3;case e.PATTERN011:return 0==(b+c)%3;case e.PATTERN100:return 0==(Math.floor(b/2)+Math.floor(c/3))%2;case e.PATTERN101:return 0==b*c%2+b*c%3;case e.PATTERN110:return 0==(b*c%2+b*c%3)%2;case e.PATTERN111:return 0==(b*c%3+(b+c)%2)%2;default:throw new Error("bad maskPattern:"+a)}},getErrorCorrectPolynomial:function(a){for(var b=new i([1],0),c=0;a>c;c++)b=b.multiply(new i([1,g.gexp(c)],0));return b},getLengthInBits:function(a,b){if(b>=1&&10>b)switch(a){case c.MODE_NUMBER:return 10;case c.MODE_ALPHA_NUM:return 9;case c.MODE_8BIT_BYTE:return 8;case c.MODE_KANJI:return 8;default:throw new Error("mode:"+a)}else if(27>b)switch(a){case c.MODE_NUMBER:return 12;case c.MODE_ALPHA_NUM:return 11;case c.MODE_8BIT_BYTE:return 16;case c.MODE_KANJI:return 10;default:throw new Error("mode:"+a)}else{if(!(41>b))throw new Error("type:"+b);switch(a){case c.MODE_NUMBER:return 14;case c.MODE_ALPHA_NUM:return 13;case c.MODE_8BIT_BYTE:return 16;case c.MODE_KANJI:return 12;default:throw new Error("mode:"+a)}}},getLostPoint:function(a){for(var b=a.getModuleCount(),c=0,d=0;b>d;d++)for(var e=0;b>e;e++){for(var f=0,g=a.isDark(d,e),h=-1;1>=h;h++)if(!(0>d+h||d+h>=b))for(var i=-1;1>=i;i++)0>e+i||e+i>=b||(0!=h||0!=i)&&g==a.isDark(d+h,e+i)&&f++;f>5&&(c+=3+f-5)}for(var d=0;b-1>d;d++)for(var e=0;b-1>e;e++){var j=0;a.isDark(d,e)&&j++,a.isDark(d+1,e)&&j++,a.isDark(d,e+1)&&j++,a.isDark(d+1,e+1)&&j++,(0==j||4==j)&&(c+=3)}for(var d=0;b>d;d++)for(var e=0;b-6>e;e++)a.isDark(d,e)&&!a.isDark(d,e+1)&&a.isDark(d,e+2)&&a.isDark(d,e+3)&&a.isDark(d,e+4)&&!a.isDark(d,e+5)&&a.isDark(d,e+6)&&(c+=40);for(var e=0;b>e;e++)for(var d=0;b-6>d;d++)a.isDark(d,e)&&!a.isDark(d+1,e)&&a.isDark(d+2,e)&&a.isDark(d+3,e)&&a.isDark(d+4,e)&&!a.isDark(d+5,e)&&a.isDark(d+6,e)&&(c+=40);for(var k=0,e=0;b>e;e++)for(var d=0;b>d;d++)a.isDark(d,e)&&k++;var l=Math.abs(100*k/b/b-50)/5;return c+=10*l}},g={glog:function(a){if(1>a)throw new Error("glog("+a+")");return g.LOG_TABLE[a]},gexp:function(a){for(;0>a;)a+=255;for(;a>=256;)a-=255;return g.EXP_TABLE[a]},EXP_TABLE:new Array(256),LOG_TABLE:new Array(256)},h=0;8>h;h++)g.EXP_TABLE[h]=1<<h;for(var h=8;256>h;h++)g.EXP_TABLE[h]=g.EXP_TABLE[h-4]^g.EXP_TABLE[h-5]^g.EXP_TABLE[h-6]^g.EXP_TABLE[h-8];for(var h=0;255>h;h++)g.LOG_TABLE[g.EXP_TABLE[h]]=h;i.prototype={get:function(a){return this.num[a]},getLength:function(){return this.num.length},multiply:function(a){for(var b=new Array(this.getLength()+a.getLength()-1),c=0;c<this.getLength();c++)for(var d=0;d<a.getLength();d++)b[c+d]^=g.gexp(g.glog(this.get(c))+g.glog(a.get(d)));return new i(b,0)},mod:function(a){if(this.getLength()-a.getLength()<0)return this;for(var b=g.glog(this.get(0))-g.glog(a.get(0)),c=new Array(this.getLength()),d=0;d<this.getLength();d++)c[d]=this.get(d);for(var d=0;d<a.getLength();d++)c[d]^=g.gexp(g.glog(a.get(d))+b);return new i(c,0).mod(a)}},j.RS_BLOCK_TABLE=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],j.getRSBlocks=function(a,b){var c=j.getRsBlockTable(a,b);if(void 0==c)throw new Error("bad rs block @ typeNumber:"+a+"/errorCorrectLevel:"+b);for(var d=c.length/3,e=[],f=0;d>f;f++)for(var g=c[3*f+0],h=c[3*f+1],i=c[3*f+2],k=0;g>k;k++)e.push(new j(h,i));return e},j.getRsBlockTable=function(a,b){switch(b){case d.L:return j.RS_BLOCK_TABLE[4*(a-1)+0];case d.M:return j.RS_BLOCK_TABLE[4*(a-1)+1];case d.Q:return j.RS_BLOCK_TABLE[4*(a-1)+2];case d.H:return j.RS_BLOCK_TABLE[4*(a-1)+3];default:return void 0}},k.prototype={get:function(a){var b=Math.floor(a/8);return 1==(1&this.buffer[b]>>>7-a%8)},put:function(a,b){for(var c=0;b>c;c++)this.putBit(1==(1&a>>>b-c-1))},getLengthInBits:function(){return this.length},putBit:function(a){var b=Math.floor(this.length/8);this.buffer.length<=b&&this.buffer.push(0),a&&(this.buffer[b]|=128>>>this.length%8),this.length++}};var l=[[17,14,11,7],[32,26,20,14],[53,42,32,24],[78,62,46,34],[106,84,60,44],[134,106,74,58],[154,122,86,64],[192,152,108,84],[230,180,130,98],[271,213,151,119],[321,251,177,137],[367,287,203,155],[425,331,241,177],[458,362,258,194],[520,412,292,220],[586,450,322,250],[644,504,364,280],[718,560,394,310],[792,624,442,338],[858,666,482,382],[929,711,509,403],[1003,779,565,439],[1091,857,611,461],[1171,911,661,511],[1273,997,715,535],[1367,1059,751,593],[1465,1125,805,625],[1528,1190,868,658],[1628,1264,908,698],[1732,1370,982,742],[1840,1452,1030,790],[1952,1538,1112,842],[2068,1628,1168,898],[2188,1722,1228,958],[2303,1809,1283,983],[2431,1911,1351,1051],[2563,1989,1423,1093],[2699,2099,1499,1139],[2809,2213,1579,1219],[2953,2331,1663,1273]],o=function(){var a=function(a,b){this._el=a,this._htOption=b};return a.prototype.draw=function(a){function g(a,b){var c=document.createElementNS("http://www.w3.org/2000/svg",a);for(var d in b)b.hasOwnProperty(d)&&c.setAttribute(d,b[d]);return c}var b=this._htOption,c=this._el,d=a.getModuleCount();Math.floor(b.width/d),Math.floor(b.height/d),this.clear();var h=g("svg",{viewBox:"0 0 "+String(d)+" "+String(d),width:"100%",height:"100%",fill:b.colorLight});h.setAttributeNS("http://www.w3.org/2000/xmlns/","xmlns:xlink","http://www.w3.org/1999/xlink"),c.appendChild(h),h.appendChild(g("rect",{fill:b.colorDark,width:"1",height:"1",id:"template"}));for(var i=0;d>i;i++)for(var j=0;d>j;j++)if(a.isDark(i,j)){var k=g("use",{x:String(i),y:String(j)});k.setAttributeNS("http://www.w3.org/1999/xlink","href","#template"),h.appendChild(k)}},a.prototype.clear=function(){for(;this._el.hasChildNodes();)this._el.removeChild(this._el.lastChild)},a}(),p="svg"===document.documentElement.tagName.toLowerCase(),q=p?o:m()?function(){function a(){this._elImage.src=this._elCanvas.toDataURL("image/png"),this._elImage.style.display="block",this._elCanvas.style.display="none"}function d(a,b){var c=this;if(c._fFail=b,c._fSuccess=a,null===c._bSupportDataURI){var d=document.createElement("img"),e=function(){c._bSupportDataURI=!1,c._fFail&&_fFail.call(c)},f=function(){c._bSupportDataURI=!0,c._fSuccess&&c._fSuccess.call(c)};return d.onabort=e,d.onerror=e,d.onload=f,d.src="data:image/gif;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAHElEQVQI12P4//8/w38GIAXDIBKE0DHxgljNBAAO9TXL0Y4OHwAAAABJRU5ErkJggg==",void 0}c._bSupportDataURI===!0&&c._fSuccess?c._fSuccess.call(c):c._bSupportDataURI===!1&&c._fFail&&c._fFail.call(c)}if(this._android&&this._android<=2.1){var b=1/window.devicePixelRatio,c=CanvasRenderingContext2D.prototype.drawImage;CanvasRenderingContext2D.prototype.drawImage=function(a,d,e,f,g,h,i,j){if("nodeName"in a&&/img/i.test(a.nodeName))for(var l=arguments.length-1;l>=1;l--)arguments[l]=arguments[l]*b;else"undefined"==typeof j&&(arguments[1]*=b,arguments[2]*=b,arguments[3]*=b,arguments[4]*=b);c.apply(this,arguments)}}var e=function(a,b){this._bIsPainted=!1,this._android=n(),this._htOption=b,this._elCanvas=document.createElement("canvas"),this._elCanvas.width=b.width,this._elCanvas.height=b.height,a.appendChild(this._elCanvas),this._el=a,this._oContext=this._elCanvas.getContext("2d"),this._bIsPainted=!1,this._elImage=document.createElement("img"),this._elImage.style.display="none",this._el.appendChild(this._elImage),this._bSupportDataURI=null};return e.prototype.draw=function(a){var b=this._elImage,c=this._oContext,d=this._htOption,e=a.getModuleCount(),f=d.width/e,g=d.height/e,h=Math.round(f),i=Math.round(g);b.style.display="none",this.clear();for(var j=0;e>j;j++)for(var k=0;e>k;k++){var l=a.isDark(j,k),m=k*f,n=j*g;c.strokeStyle=l?d.colorDark:d.colorLight,c.lineWidth=1,c.fillStyle=l?d.colorDark:d.colorLight,c.fillRect(m,n,f,g),c.strokeRect(Math.floor(m)+.5,Math.floor(n)+.5,h,i),c.strokeRect(Math.ceil(m)-.5,Math.ceil(n)-.5,h,i)}this._bIsPainted=!0},e.prototype.makeImage=function(){this._bIsPainted&&d.call(this,a)},e.prototype.isPainted=function(){return this._bIsPainted},e.prototype.clear=function(){this._oContext.clearRect(0,0,this._elCanvas.width,this._elCanvas.height),this._bIsPainted=!1},e.prototype.round=function(a){return a?Math.floor(1e3*a)/1e3:a},e}():function(){var a=function(a,b){this._el=a,this._htOption=b};return a.prototype.draw=function(a){for(var b=this._htOption,c=this._el,d=a.getModuleCount(),e=Math.floor(b.width/d),f=Math.floor(b.height/d),g=['<table style="border:0;border-collapse:collapse;">'],h=0;d>h;h++){g.push("<tr>");for(var i=0;d>i;i++)g.push('<td style="border:0;border-collapse:collapse;padding:0;margin:0;width:'+e+"px;height:"+f+"px;background-color:"+(a.isDark(h,i)?b.colorDark:b.colorLight)+';"></td>');g.push("</tr>")}g.push("</table>"),c.innerHTML=g.join("");var j=c.childNodes[0],k=(b.width-j.offsetWidth)/2,l=(b.height-j.offsetHeight)/2;k>0&&l>0&&(j.style.margin=l+"px "+k+"px")},a.prototype.clear=function(){this._el.innerHTML=""},a}();QRCode=function(a,b){if(this._htOption={width:256,height:256,typeNumber:4,colorDark:"#000000",colorLight:"#ffffff",correctLevel:d.H},"string"==typeof b&&(b={text:b}),b)for(var c in b)this._htOption[c]=b[c];"string"==typeof a&&(a=document.getElementById(a)),this._android=n(),this._el=a,this._oQRCode=null,this._oDrawing=new q(this._el,this._htOption),this._htOption.text&&this.makeCode(this._htOption.text)},QRCode.prototype.makeCode=function(a){this._oQRCode=new b(r(a,this._htOption.correctLevel),this._htOption.correctLevel),this._oQRCode.addData(a),this._oQRCode.make(),this._el.title=a,this._oDrawing.draw(this._oQRCode),this.makeImage()},QRCode.prototype.makeImage=function(){"function"==typeof this._oDrawing.makeImage&&(!this._android||this._android>=3)&&this._oDrawing.makeImage()},QRCode.prototype.clear=function(){this._oDrawing.clear()},QRCode.CorrectLevel=d}();</script>
+<script>
+"use strict";
+const DB="https://tsl-learning-5681f-default-rtdb.asia-southeast1.firebasedatabase.app";
+const ROOT="groupBuy";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>"$"+(Math.round(+n||0)).toLocaleString("zh-TW");
+const nowT=()=>{const d=new Date();return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+const params=new URLSearchParams(location.search);
+const MOCK=params.get("mock")==="1";
+
+let index={};          // id -> {title,deadline,closed}
+let group=null;        // current group full data
+let gid=params.get("g")||"";
+let teacher=false;
+let teacherHash=null;  // null=unknown, ""=not set
+let myQty={};          // itemId -> qty (student form)
+let loadedSeat="";
+
+function arr(v){ if(Array.isArray(v))return v.filter(x=>x!=null);
+  if(v&&typeof v==="object")return Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]).filter(x=>x!=null);
+  return []; }
+function normGroup(g,id){ g=g&&typeof g==="object"?g:{};
+  return {id,title:g.title||"未命名團購",deadline:g.deadline||"",note:g.note||"",closed:!!g.closed,
+    items:arr(g.items).map((it,i)=>({id:String(it.id||("i"+i)),name:String(it.name||""),spec:String(it.spec||""),price:+it.price||0})),
+    roster:arr(g.roster).map(r=>({seat:String(r.seat||""),name:String(r.name||"")})),
+    orders:(g.orders&&typeof g.orders==="object")?g.orders:{},
+    createdAt:g.createdAt||0}; }
+function setSave(state,text){const c=$("saveCapsule");c.textContent=text;
+  c.className=state==="bad"?"bad":state==="busy"?"busy":"";c.id="saveCapsule";}
+async function dbGet(path){const r=await fetch(DB+"/"+ROOT+"/"+path+".json");if(!r.ok)throw new Error(r.status);return r.json();}
+async function dbPut(path,val){const r=await fetch(DB+"/"+ROOT+"/"+path+".json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(val)});
+  if(!r.ok)throw new Error(r.status);return r.json();}
+async function dbPatch(path,val){const r=await fetch(DB+"/"+ROOT+"/"+path+".json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(val)});
+  if(!r.ok)throw new Error(r.status);return r.json();}
+async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("groupBuy:"+s));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+
+/* ---------- mock data for verification ---------- */
+function mockData(){
+  index={g1:{title:"校外教學團購",deadline:"",closed:false},g2:{title:"畢業紀念冊",deadline:"",closed:true}};
+  group=normGroup({title:"校外教學團購",note:"錢交給總務股長",items:[
+    {id:"a",name:"便當",spec:"雞腿",price:90},{id:"b",name:"飲料",spec:"紅茶",price:30},
+    {id:"c",name:"帽子",spec:"藍色",price:150}],
+    roster:[{seat:"1",name:"王小明"},{seat:"2",name:"陳小華"},{seat:"3",name:"林小美"}],
+    orders:{"1":{name:"王小明",qty:{a:1,b:2},paid:true},"2":{name:"陳小華",qty:{a:1,c:1},paid:false}}},"g1");
+  gid="g1";
+}
+
+/* ---------- loading ---------- */
+async function loadAll(){
+  setSave("busy","載入中…");
+  try{
+    if(MOCK){mockData();}
+    else{
+      index=(await dbGet("index"))||{};
+      const ids=Object.keys(index);
+      if(!gid||!index[gid])gid=ids[0]||"";
+      group=gid?normGroup(await dbGet("groups/"+gid),gid):null;
+      flushQueue();
+    }
+    setSave("ok","✓ 已載入 "+nowT());
+  }catch(e){ setSave("bad","⚠ 載入失敗，請檢查網路後重新整理"); }
+  render();
+}
+async function loadGroup(id){
+  gid=id;myQty={};loadedSeat="";$("mineMsg").textContent="";
+  setSave("busy","載入中…");
+  try{ group=MOCK?group:normGroup(await dbGet("groups/"+gid),gid); setSave("ok","✓ 已載入 "+nowT()); }
+  catch(e){ setSave("bad","⚠ 載入失敗"); }
+  history.replaceState(null,"","?g="+encodeURIComponent(gid));
+  render();
+}
+function isClosed(){ if(!group)return true; if(group.closed)return true;
+  if(group.deadline&&Date.now()>new Date(group.deadline).getTime())return true; return false; }
+
+/* ---------- render ---------- */
+function render(){
+  const caps=$("groupCaps");caps.innerHTML="";
+  const ids=Object.keys(index);
+  if(!ids.length)caps.innerHTML='<span class="muted">還沒有團購，老師請按右上「老師管理」新增。</span>';
+  ids.forEach(id=>{const b=document.createElement("button");b.className="cap"+(id===gid?" on":"");
+    b.textContent=(index[id].title||"未命名")+(index[id].closed?"（已截止）":"");
+    b.onclick=()=>loadGroup(id);caps.appendChild(b);});
+  const head=$("groupHead");
+  if(group){
+    head.innerHTML="<strong style='font-size:18px;color:#2b2f6b'>"+esc(group.title)+"</strong> "+
+      (isClosed()?'<span class="badge closed">已截止</span>':'<span class="badge">填單中</span>')+
+      (group.deadline?'<div class="muted">截止：'+esc(group.deadline.replace("T"," "))+"</div>":"")+
+      (group.note?'<div class="muted">'+esc(group.note)+"</div>":"");
+  }else head.innerHTML="";
+  renderItems();renderTeacher();
+}
+function renderItems(){
+  const box=$("itemList");box.innerHTML="";
+  if(!group){box.innerHTML='<p class="muted">目前沒有可填的團購。</p>';$("myTotal").textContent="$0";return;}
+  group.items.forEach(it=>{
+    const q=myQty[it.id]||0;
+    const div=document.createElement("div");div.className="item";
+    div.innerHTML='<div class="info"><div class="name">'+esc(it.name)+'</div>'+
+      (it.spec?'<div class="spec">'+esc(it.spec)+"</div>":"")+'</div>'+
+      '<div class="price">'+money(it.price)+"</div>"+
+      '<div class="stepper"><button data-act="-" aria-label="減少">−</button>'+
+      '<input inputmode="numeric" value="'+q+'" aria-label="數量">'+
+      '<button data-act="+" aria-label="增加">＋</button></div>'+
+      '<div class="subtotal">'+money(q*it.price)+"</div>";
+    const input=div.querySelector("input");
+    const set=v=>{v=Math.max(0,Math.min(999,parseInt(v)||0));myQty[it.id]=v;input.value=v;
+      div.querySelector(".subtotal").textContent=money(v*it.price);updateTotal();};
+    div.querySelectorAll("button").forEach(b=>b.onclick=()=>set((myQty[it.id]||0)+(b.dataset.act==="+"?1:-1)));
+    input.onchange=()=>set(input.value);
+    box.appendChild(div);
+  });
+  updateTotal();
+  $("submitBtn").disabled=isClosed();
+  $("submitBtn").textContent=isClosed()?"已截止":"送出訂單";
+}
+function myAmount(){ if(!group)return 0;
+  return group.items.reduce((s,it)=>s+(myQty[it.id]||0)*it.price,0); }
+function updateTotal(){$("myTotal").textContent=money(myAmount());}
+
+/* ---------- student submit ---------- */
+function verifyStudent(){
+  const seat=$("seatIn").value.trim(),name=$("nameIn").value.trim();
+  if(!seat||!name)return{err:"請填座號和姓名。"};
+  if(group.roster.length){
+    const r=group.roster.find(r=>String(r.seat)===seat);
+    if(!r)return{err:"名單裡沒有 "+seat+" 號，請確認座號。"};
+    if(r.name!==name)return{err:seat+" 號姓名和名單不一樣，請確認（要一字不差）。"};
+  }
+  return{seat,name};
+}
+$("loadMineBtn").onclick=()=>{
+  if(!group)return;const v=verifyStudent();
+  if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
+  const o=group.orders[v.seat];
+  myQty=o&&o.qty?Object.assign({},o.qty):{};loadedSeat=v.seat;
+  $("mineMsg").innerHTML=o?'<span class="ok">已讀取你之前的訂單，改完再按送出。</span>'
+    :'<span class="muted">你還沒填過，選好數量按送出。</span>';
+  renderItems();
+};
+function queueKey(){return "groupBuyQueue";}
+function flushQueue(){
+  let q=[];try{q=JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(e){}
+  if(!q.length)return;
+  const rest=[];
+  q.reduce((p,job)=>p.then(()=>dbPut(job.path,job.val).catch(()=>rest.push(job))),Promise.resolve())
+   .then(()=>{try{localStorage.setItem(queueKey(),JSON.stringify(rest));}catch(e){}
+     if(!rest.length&&q.length)setSave("ok","✓ 離線訂單已補送 "+nowT());});
+}
+$("submitBtn").onclick=async()=>{
+  if(!group||isClosed())return;
+  const v=verifyStudent();
+  if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
+  const qty={};Object.keys(myQty).forEach(k=>{if(myQty[k]>0)qty[k]=myQty[k];});
+  const prev=group.orders[v.seat]||{};
+  const rec={name:v.name,qty,paid:!!prev.paid,updatedAt:Date.now()};
+  setSave("busy","儲存中…");
+  if(MOCK){group.orders[v.seat]=rec;setSave("ok","✓ 已儲存 "+nowT());
+    $("mineMsg").innerHTML='<span class="ok">送出成功，總金額 '+money(myAmount())+"。</span>";renderTeacher();return;}
+  try{
+    await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(v.seat),rec);
+    group.orders[v.seat]=rec;setSave("ok","✓ 已儲存 "+nowT());
+    $("mineMsg").innerHTML='<span class="ok">送出成功，總金額 '+money(myAmount())+"。</span>";
+  }catch(e){
+    let q=[];try{q=JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(_){}
+    q.push({path:"groups/"+gid+"/orders/"+encodeURIComponent(v.seat),val:rec});
+    try{localStorage.setItem(queueKey(),JSON.stringify(q));}catch(_){}
+    setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
+    $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。</span>';
+  }
+  renderTeacher();
+};
+
+/* ---------- summary (pure, testable) ---------- */
+function computeSummary(g){
+  const itemTotals=g.items.map(it=>({id:it.id,name:it.name,spec:it.spec,price:it.price,qty:0,amount:0}));
+  const byId={};itemTotals.forEach(t=>byId[t.id]=t);
+  const people=[];
+  Object.keys(g.orders||{}).forEach(seat=>{
+    const o=g.orders[seat]||{};let amount=0;const lines=[];
+    Object.keys(o.qty||{}).forEach(iid=>{const q=+o.qty[iid]||0;if(q<=0||!byId[iid])return;
+      byId[iid].qty+=q;byId[iid].amount+=q*byId[iid].price;amount+=q*byId[iid].price;
+      lines.push({itemId:iid,qty:q});});
+    people.push({seat:String(seat),name:o.name||"",amount,paid:!!o.paid,lines});
+  });
+  people.sort((a,b)=>(+a.seat||0)-(+b.seat||0));
+  const rosterSeats=new Set(g.roster.map(r=>String(r.seat)));
+  const notOrdered=g.roster.filter(r=>!g.orders[String(r.seat)]);
+  return{itemTotals,people,
+    grand:itemTotals.reduce((s,t)=>s+t.amount,0),
+    unpaid:people.filter(p=>p.amount>0&&!p.paid),
+    paidSum:people.filter(p=>p.paid).reduce((s,p)=>s+p.amount,0),
+    notOrdered,rosterCount:rosterSeats.size};
+}
+function csvCell(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+
+/* ---------- teacher ---------- */
+$("teacherBtn").onclick=async()=>{
+  if(teacher){$("teacherCard").scrollIntoView({behavior:"smooth"});return;}
+  try{ if(teacherHash===null)teacherHash=MOCK?"mock":((await dbGet("teacherHash"))||""); }
+  catch(e){alert("連不上雲端，請檢查網路。");return;}
+  if(!teacherHash){
+    const p1=prompt("第一次使用，請設定老師密碼（至少 4 碼）：");if(p1==null)return;
+    if(p1.length<4){alert("密碼至少 4 碼。");return;}
+    const p2=prompt("再輸入一次確認：");if(p1!==p2){alert("兩次密碼不一樣。");return;}
+    teacherHash=await sha256(p1);
+    if(!MOCK){try{await dbPut("teacherHash",teacherHash);}catch(e){alert("密碼儲存失敗，請檢查網路。");teacherHash="";return;}}
+  }else{
+    const p=prompt("請輸入老師密碼：");if(p==null)return;
+    if(MOCK){ if(p.length<1){alert("密碼錯誤。");return;} }
+    else if(await sha256(p)!==teacherHash){alert("密碼錯誤。");return;}
+  }
+  teacher=true;$("teacherBtn").textContent="🔓 老師管理中";
+  renderTeacher();$("teacherCard").scrollIntoView({behavior:"smooth"});
+};
+$("lockBtn").onclick=()=>{teacher=false;$("teacherBtn").textContent="🔒 老師管理";renderTeacher();};
+$("changePwBtn").onclick=async()=>{
+  const p1=prompt("新密碼（至少 4 碼）：");if(p1==null)return;
+  if(p1.length<4){alert("密碼至少 4 碼。");return;}
+  const p2=prompt("再輸入一次確認：");if(p1!==p2){alert("兩次密碼不一樣。");return;}
+  teacherHash=await sha256(p1);
+  if(!MOCK)try{await dbPut("teacherHash",teacherHash);}catch(e){alert("儲存失敗。");return;}
+  alert("密碼已變更。");
+};
+function itemRow(it){
+  const div=document.createElement("div");div.className="editrow";div.dataset.id=it.id;
+  div.innerHTML='<input class="nm" placeholder="品項名稱" value="'+esc(it.name)+'">'+
+    '<input class="sp" placeholder="規格（可空）" value="'+esc(it.spec)+'">'+
+    '<input class="price" inputmode="numeric" placeholder="價格" value="'+(it.price||"")+'">'+
+    '<button class="small" type="button">刪除</button>';
+  div.querySelector("button").onclick=()=>div.remove();
+  return div;
+}
+$("addItemBtn").onclick=()=>$("itemEditor").appendChild(itemRow({id:"i"+Date.now().toString(36),name:"",spec:"",price:""}));
+function renderTeacher(){
+  const card=$("teacherCard");
+  if(!teacher||!group){card.classList.add("hidden");return;}
+  card.classList.remove("hidden");
+  if(document.activeElement&&card.contains(document.activeElement)&&
+     ["INPUT","TEXTAREA"].includes(document.activeElement.tagName)&&renderTeacher._filled===gid){
+    renderSummary();return; // don't clobber typing
+  }
+  renderTeacher._filled=gid;
+  $("fTitle").value=group.title;$("fDeadline").value=group.deadline||"";$("fNote").value=group.note||"";
+  const ed=$("itemEditor");ed.innerHTML="";group.items.forEach(it=>ed.appendChild(itemRow(it)));
+  $("fRoster").value=group.roster.map(r=>r.seat+" "+r.name).join("\n");
+  $("toggleClosedBtn").textContent=group.closed?"重新開放填單":"截止填單";
+  const link=location.origin+location.pathname+"?g="+encodeURIComponent(gid);
+  $("shareLink").value=link;
+  const qr=$("qr");qr.innerHTML="";
+  if(window.QRCode){try{new QRCode(qr,{text:link,width:180,height:180,correctLevel:QRCode.CorrectLevel.M});}catch(e){qr.textContent="QR 產生失敗，請用連結。";}}
+  renderSummary();
+}
+function renderSummary(){
+  if(!teacher||!group)return;
+  const s=computeSummary(group);
+  let h="<h3 style='margin:6px 0'>品項彙總（給店家）</h3><div class='scrollx'><table><tr><th>品項</th><th>規格</th><th class='num'>單價</th><th class='num'>總數量</th><th class='num'>金額</th></tr>";
+  s.itemTotals.forEach(t=>{h+="<tr><td>"+esc(t.name)+"</td><td>"+esc(t.spec)+"</td><td class='num'>"+money(t.price)+
+    "</td><td class='num'><strong>"+t.qty+"</strong></td><td class='num'>"+money(t.amount)+"</td></tr>";});
+  h+="<tr><th colspan='4'>總計</th><th class='num'>"+money(s.grand)+"</th></tr></table></div>";
+  h+="<h3 style='margin:16px 0 6px'>每人應付與繳費（已收 "+money(s.paidSum)+"／應收 "+money(s.grand)+"）</h3>"+
+     "<div class='scrollx'><table><tr><th>座號</th><th>姓名</th><th>訂了什麼</th><th class='num'>應付</th><th>已繳費</th></tr>";
+  const nameOf={};group.items.forEach(it=>nameOf[it.id]=it.name+(it.spec?"（"+it.spec+"）":""));
+  s.people.forEach(p=>{
+    h+="<tr><td>"+esc(p.seat)+"</td><td>"+esc(p.name)+"</td><td>"+
+      p.lines.map(l=>esc(nameOf[l.itemId]||l.itemId)+"×"+l.qty).join("、")+
+      "</td><td class='num'>"+money(p.amount)+"</td><td>"+
+      '<input type="checkbox" data-seat="'+esc(p.seat)+'" '+(p.paid?"checked":"")+' style="width:22px;height:22px"></td></tr>';
+  });
+  h+="</table></div>";
+  if(s.unpaid.length)h+='<p class="warn">未繳費：'+s.unpaid.map(p=>esc(p.seat)+"號"+esc(p.name)+"（"+money(p.amount)+"）").join("、")+"</p>";
+  else if(s.people.length)h+='<p class="ok">全部繳清了 🎉</p>';
+  if(s.notOrdered.length)h+='<p class="muted">還沒填單（'+s.notOrdered.length+"人）："+
+    s.notOrdered.map(r=>esc(r.seat)+"號"+esc(r.name)).join("、")+"</p>";
+  $("summaryBox").innerHTML=h;
+  $("summaryBox").querySelectorAll("input[type=checkbox]").forEach(cb=>{
+    cb.onchange=async()=>{
+      const seat=cb.dataset.seat;group.orders[seat].paid=cb.checked;
+      setSave("busy","儲存中…");
+      if(MOCK){setSave("ok","✓ 已儲存 "+nowT());renderSummary();return;}
+      try{await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(seat)+"/paid",cb.checked);
+        setSave("ok","✓ 已儲存 "+nowT());}
+      catch(e){group.orders[seat].paid=!cb.checked;cb.checked=!cb.checked;
+        setSave("bad","⚠ 繳費狀態儲存失敗，請重試");}
+      renderSummary();
+    };
+  });
+}
+function readEditor(){
+  const items=[...$("itemEditor").querySelectorAll(".editrow")].map(r=>({
+    id:r.dataset.id,name:r.querySelector(".nm").value.trim(),
+    spec:r.querySelector(".sp").value.trim(),price:+r.querySelector(".price").value||0}))
+    .filter(it=>it.name);
+  const roster=$("fRoster").value.split(/\n/).map(s=>s.trim()).filter(Boolean).map((line,i)=>{
+    const m=line.match(/^(\d+)[\s、.．]+(.+)$/);
+    return m?{seat:m[1],name:m[2].trim()}:{seat:String(i+1),name:line};});
+  return{title:$("fTitle").value.trim()||"未命名團購",deadline:$("fDeadline").value,
+    note:$("fNote").value.trim(),items,roster};
+}
+async function saveGroup(){
+  const data=Object.assign({},group,readEditor());
+  group=normGroup(data,gid);index[gid]={title:group.title,deadline:group.deadline,closed:group.closed};
+  setSave("busy","儲存中…");
+  if(MOCK){setSave("ok","✓ 已儲存 "+nowT());renderTeacher._filled="";render();return;}
+  try{
+    await dbPatch("groups/"+gid,{title:group.title,deadline:group.deadline,note:group.note,closed:group.closed,
+      items:group.items,roster:group.roster,createdAt:group.createdAt}); // PATCH: never clobber student orders
+    await dbPut("index/"+gid,index[gid]);
+    setSave("ok","✓ 已儲存 "+nowT());
+  }catch(e){setSave("bad","⚠ 儲存失敗，請檢查網路再按一次儲存");}
+  renderTeacher._filled="";render();
+}
+$("saveGroupBtn").onclick=saveGroup;
+$("newGroupBtn").onclick=async()=>{
+  const title=prompt("新團購標題：","新團購");if(title==null)return;
+  const id="g"+Date.now().toString(36);
+  const g={title:title.trim()||"新團購",deadline:"",note:"",closed:false,
+    items:[{id:"i1",name:"",spec:"",price:0}],roster:group?group.roster:[],orders:{},createdAt:Date.now()};
+  index[id]={title:g.title,deadline:"",closed:false};
+  if(!MOCK){setSave("busy","儲存中…");
+    try{await dbPut("groups/"+id,g);await dbPut("index/"+id,index[id]);setSave("ok","✓ 已儲存 "+nowT());}
+    catch(e){setSave("bad","⚠ 新增失敗，請檢查網路");delete index[id];return;}}
+  gid=id;group=normGroup(g,id);myQty={};renderTeacher._filled="";
+  history.replaceState(null,"","?g="+encodeURIComponent(gid));render();
+};
+$("toggleClosedBtn").onclick=async()=>{
+  group.closed=!group.closed;index[gid].closed=group.closed;
+  if(!MOCK){setSave("busy","儲存中…");
+    try{await dbPut("groups/"+gid+"/closed",group.closed);await dbPut("index/"+gid+"/closed",group.closed);
+      setSave("ok","✓ 已儲存 "+nowT());}
+    catch(e){setSave("bad","⚠ 儲存失敗");group.closed=!group.closed;index[gid].closed=group.closed;}}
+  renderTeacher._filled="";render();
+};
+$("delGroupBtn").onclick=async()=>{
+  if(!confirm("確定刪除「"+group.title+"」？訂單也會一起消失，不能復原。"))return;
+  if(!MOCK){try{await dbPut("groups/"+gid,null);await dbPut("index/"+gid,null);}
+    catch(e){alert("刪除失敗，請檢查網路。");return;}}
+  delete index[gid];gid=Object.keys(index)[0]||"";group=null;renderTeacher._filled="";
+  if(gid)loadGroup(gid);else render();
+};
+$("copyLinkBtn").onclick=async()=>{
+  try{await navigator.clipboard.writeText($("shareLink").value);$("copyLinkBtn").textContent="✓ 已複製";}
+  catch(e){$("shareLink").select();document.execCommand("copy");}
+  setTimeout(()=>$("copyLinkBtn").textContent="複製連結",1600);
+};
+$("refreshBtn").onclick=()=>loadGroup(gid);
+$("csvBtn").onclick=()=>{
+  const s=computeSummary(group);
+  const nameOf={};group.items.forEach(it=>nameOf[it.id]=it.name+(it.spec?"（"+it.spec+"）":""));
+  let rows=[["團購",group.title],[],["品項彙總"],["品項","規格","單價","總數量","金額"]];
+  s.itemTotals.forEach(t=>rows.push([t.name,t.spec,t.price,t.qty,t.amount]));
+  rows.push(["總計","","","",s.grand],[],["每人明細"],["座號","姓名","訂購內容","應付","已繳費"]);
+  s.people.forEach(p=>rows.push([p.seat,p.name,
+    p.lines.map(l=>(nameOf[l.itemId]||l.itemId)+"×"+l.qty).join("、"),p.amount,p.paid?"是":"否"]));
+  const csv="\ufeff"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  a.download=group.title+"_團購彙總.csv";a.click();URL.revokeObjectURL(a.href);
+};
+
+/* ---------- selftest ---------- */
+function selftest(){
+  const out=[];let pass=0,fail=0;
+  const t=(name,cond)=>{out.push((cond?"PASS ":"FAIL ")+name);cond?pass++:fail++;};
+  const s=computeSummary(group);
+  t("item totals qty",s.itemTotals[0].qty===2&&s.itemTotals[1].qty===2&&s.itemTotals[2].qty===1);
+  t("grand total",s.grand===2*90+2*30+150);
+  t("paid sum",s.paidSum===150);
+  t("unpaid list",s.unpaid.length===1&&s.unpaid[0].seat==="2");
+  t("not ordered",s.notOrdered.length===1&&s.notOrdered[0].seat==="3");
+  t("csv escape",csvCell('a,"b"')==='"a,""b"""');
+  t("esc",esc('<img onerror="x">').indexOf("<img")===-1);
+  const ng=normGroup({items:{"0":{id:"x",name:"A",price:10},"1":{id:"y",name:"B",price:20}},
+    roster:{"0":{seat:"1",name:"甲"}},orders:{}},"z");
+  t("firebase object arrays normalized",ng.items.length===2&&ng.roster.length===1);
+  $("seatIn").value="1";$("nameIn").value="王小明";
+  t("verify ok",!verifyStudent().err);
+  $("nameIn").value="王小華";
+  t("verify name mismatch blocked",!!verifyStudent().err);
+  myQty={a:2,b:1};t("my amount",myAmount()===210);
+  teacher=true;renderTeacher();
+  t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1);
+  t("qr rendered",!!$("qr").querySelector("img,canvas,table"));
+  const box=$("selftestOut");box.classList.remove("hidden");
+  box.innerHTML="<h2>Selftest: "+pass+" pass / "+fail+" fail</h2><pre>"+esc(out.join("\n"))+"</pre>";
+  document.title="SELFTEST "+pass+"/"+(pass+fail);
+}
+loadAll().then(()=>{if(params.get("selftest")==="1")selftest();});
+</script>
+</body>
+</html>
