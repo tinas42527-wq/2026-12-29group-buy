@@ -379,7 +379,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <div class="big">✓</div>
     <h2 id="doneTitle">訂單已送出</h2>
     <div id="doneDetail"></div>
-    <p class="muted" id="doneHint">關閉後會回到上方團購切換區，點其他團購名稱就能繼續買，金額會自動合併；要修改本團，往下改數量再按「送出訂單」就會覆蓋舊訂單。</p>
+    <p class="muted" id="doneHint">關閉後會回到上方團購切換區，點其他團購名稱就能繼續買，金額會自動合併；填單數量已歸零；要修改本團，請到下方查詢區按「讀取我的訂單來修改」回填後再改。</p>
     <button id="doneCloseBtn" class="primary" style="height:42px;padding:0 28px;font-size:16px">知道了，繼續買</button>
   </div>
 </div>
@@ -427,6 +427,7 @@ let allGroups={};      // id -> normGroup (for cross-group combined totals)
 let drafts={};         // gid -> {itemId:qty} unsent / loaded quantities per group
 let submitting=false;  // 送出進行中鎖定，避免重複點／切換團購污染畫面
 let dirtyDrafts={};    // gid -> true when buyer edited quantities
+let submittedCleared={}; // gid -> identity key; 送出後數量歸零，切換回來不自動回填，修改要按讀取
 let loadedKey="";
 let itemImgs={}; // itemId -> compressed dataURL (editor state)
 let groupPhotos=[]; // editor state: group-level photos
@@ -674,6 +675,8 @@ function renderItems(){
       if(info.limit&&v>info.maxForMe){v=info.maxForMe;
         $("mineMsg").innerHTML='<span class="warn">「'+esc(it.name)+'」限量 '+info.limit+'，目前最多還能訂 '+info.maxForMe+'，已自動調整。</span>';}
       myQty[it.id]=v;drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;input.value=v;hideOrderSuccessBanner();
+      if(submittedCleared[gid]&&submittedCleared[gid]===identityKeyOrEmpty())
+        $("mineMsg").innerHTML='<span class="warn">已送出的數量已歸零；要修改舊訂單，請先到下方查詢區按「讀取我的訂單來修改」回填後再改。</span>';
       div.querySelector(".subtotal").textContent=money(v*it.price);paintStock(v);
       if(plusBtn)plusBtn.disabled=!!info.limit&&v>=info.maxForMe;
       updateTotal();};
@@ -734,11 +737,12 @@ function loadMineIntoDrafts(announce){
   Object.keys(allGroups).forEach(id=>{
     const f=findOrderEntry(allGroups[id],v.dept,v.name);
     if(f){found++;if(id===gid)foundCurrent=true;
-      if(!dirtyDrafts[id])drafts[id]=Object.assign({},f.order.qty||{});}
+      // 剛送出歸零的本團不自動回填（切換團購／重填身分都不回填），按讀取修改才回填
+      if(!dirtyDrafts[id]&&!(id===gid&&submittedCleared[id]===v.key))drafts[id]=Object.assign({},f.order.qty||{});}
   });
   loadedKey=v.key;
   // 本團數量立刻填回品項並更新小計，不靠呼叫端記得同步
-  if(foundCurrent&&!dirtyDrafts[gid])myQty=Object.assign({},drafts[gid]||{});
+  if(foundCurrent&&!dirtyDrafts[gid]&&submittedCleared[gid]!==v.key)myQty=Object.assign({},drafts[gid]||{});
   if(announce){
     if(foundCurrent)$("mineMsg").innerHTML='<span class="ok">✓ 本團訂單已填回上方填單區數量（小計 '+money(myAmount())+'），改完按送出即可覆蓋舊訂單。</span>';
     else if(found)$("mineMsg").innerHTML='<span class="ok">本團你還沒訂；你在其他 '+found+' 個團購有訂單，合併金額在填單區固定列，點上方團購名稱可切換查看修改。</span>';
@@ -763,7 +767,7 @@ function showOrderSuccess(v,rec,queued){
     const multi=Object.keys(index).length>1;
     banner.innerHTML=(queued?"⚠ 訂單已存下，待補送":"✓ 訂單已送出")+"：「"+esc(group.title)+"」本團 "+
       money(orderAmount(group,rec.qty))+"，合併總金額 <span class='grand'>"+money(combinedTotal())+"</span>。"+
-      (multi?"點下方其他團購名稱可繼續買。":"可往下修改數量後重新送出。");
+      (multi?"點下方其他團購名稱可繼續買；要修改本團，請到查詢區讀取訂單回填。":"要修改，請到查詢區讀取訂單回填後再改。");
     banner.classList.remove("hidden");
   }
   $("doneOverlay").classList.remove("hidden");
@@ -909,7 +913,7 @@ $("loadMineBtn").onclick=()=>{
   }
   $("queryLoadMsg").innerHTML="";
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
-  dirtyDrafts={};loadMineIntoDrafts(true);
+  dirtyDrafts={};delete submittedCleared[gid];loadMineIntoDrafts(true);
   myQty=Object.assign({},drafts[gid]||{});
   renderItems();renderCombined();
   if(activeView!=="order")setView("order");
@@ -943,6 +947,11 @@ async function flushQueue(){
   writeQueue(rest);
   if(!rest.length)setSave("ok","✓ 離線訂單已補送 "+nowT());
 }
+function clearQtyAfterSubmit(submitGid,key){
+  // 送出後填單畫面歸零消失感：本團小計 $0，合併金額仍由已送出訂單計算
+  drafts[submitGid]={};delete dirtyDrafts[submitGid];submittedCleared[submitGid]=key;
+  if(gid===submitGid)myQty={};
+}
 $("submitBtn").onclick=async()=>{
   if(submitting||!group||isClosed())return;
   // 手打數量還沒觸發 change 就按送出時，先把打好的數量讀進來
@@ -953,6 +962,8 @@ $("submitBtn").onclick=async()=>{
   const v=readIdentity();
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
   const qty={};group.items.forEach(it=>{if(myQty[it.id]>0)qty[it.id]=myQty[it.id];});
+  if(!Object.keys(qty).length&&submittedCleared[gid]===v.key&&findOrderEntry(group,v.dept,v.name)){
+    $("mineMsg").innerHTML='<span class="warn">訂單已送出、數量已歸零；要修改或取消，請先到下方查詢區按「讀取我的訂單來修改」回填。</span>';return;}
   const submitGid=gid,submitGroup=group;
   submitting=true;
   const btn=$("submitBtn");btn.disabled=true;btn.textContent="送出中…";
@@ -986,17 +997,17 @@ $("submitBtn").onclick=async()=>{
     const rec={dept:v.dept,name:v.name,qty,paid:!!prev.paid,updatedAt:Date.now()};
     const path="groups/"+submitGid+"/orders/"+encodeURIComponent(writeKey);
     setSave("busy","儲存中…");
-    if(MOCK){submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;drafts[submitGid]=Object.assign({},qty);delete dirtyDrafts[submitGid];
+    if(MOCK){submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;clearQtyAfterSubmit(submitGid,v.key);
       removeQueued(path);
       setSave("ok","✓ 已儲存 "+nowT());
-      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
+      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(orderAmount(submitGroup,qty))+"，合併總金額 "+money(combinedTotal())+"。數量已歸零。</span>";
       renderTeacher();renderItems();renderCombined();showOrderSuccess(v,rec,false);return;}
     try{
       await dbPut(path,rec);
       removeQueued(path); // 成功送出後，舊的待補送不能再覆蓋這筆
-      submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;drafts[submitGid]=Object.assign({},qty);delete dirtyDrafts[submitGid];
+      submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;clearQtyAfterSubmit(submitGid,v.key);
       setSave("ok","✓ 已儲存 "+nowT());
-      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
+      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(orderAmount(submitGroup,qty))+"，合併總金額 "+money(combinedTotal())+"。數量已歸零。</span>";
       renderItems();renderCombined();renderTeacher();showOrderSuccess(v,rec,false);
     }catch(e){
       if(!queueOrder(path,rec)){
@@ -1006,7 +1017,7 @@ $("submitBtn").onclick=async()=>{
         return;
       }
       submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;
-      drafts[submitGid]=Object.assign({},qty);dirtyDrafts[submitGid]=true;
+      clearQtyAfterSubmit(submitGid,v.key);
       setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
       $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。</span>';
       renderItems();renderCombined();renderTeacher();showOrderSuccess(v,rec,true);
@@ -1775,11 +1786,20 @@ function selftest(){
     $("orderSuccessBanner").textContent.indexOf("$550")>-1&&
     $("orderSuccessBanner").textContent.indexOf("點下方其他團購名稱可繼續買")>-1&&
     $("doneCloseBtn").textContent.indexOf("繼續買")>-1);
+  t("submit clears qty but keeps combined total",
+    Object.keys(myQty).length===0&&$("myTotal").textContent==="$0"&&
+    Array.from(document.querySelectorAll("#itemList input")).every(i=>i.value==="0")&&
+    combinedTotal()===550&&$("combinedTotal").textContent==="$550");
   $("doneCloseBtn").click();
   t("closing success stays at group switch",
     $("doneOverlay").classList.contains("hidden")&&
     Math.abs(_cardTop()-10)<2&&
     !$("orderSuccessBanner").classList.contains("hidden"));
+  $("submitBtn").click();
+  t("zero resubmit after success blocked",Object.keys(myQty).length===0&&
+    $("mineMsg").textContent.indexOf("數量已歸零")>-1&&findOrderEntry(group,"教務處","王小明").order.qty.a===1);
+  $("loadMineBtn").click();
+  t("read order refills after submit clear",myQty.a===1&&myQty.b===2&&$("myTotal").textContent==="$150");
   t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("商家總表（全部團購）")>-1&&$("summaryBox").innerHTML.indexOf("跨團合併應付")>-1);
   const merchant=computeMerchantSummary(allGroups,Object.keys(index));
   t("merchant summary all groups items",merchant.groups.length===2&&merchant.itemCount===5&&
