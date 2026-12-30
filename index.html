@@ -909,6 +909,29 @@ function computeMergedSummary(groupsById){
   return{people:list,grand:list.reduce((s,p)=>s+p.total,0),
     paidSum:list.reduce((s,p)=>s+p.rows.filter(r=>r.paid).reduce((a,r)=>a+r.amount,0),0)};
 }
+function computeMerchantSummary(groupsById,orderIds){
+  const ids=(orderIds&&orderIds.length?orderIds:Object.keys(groupsById||{}))
+    .filter(id=>groupsById&&groupsById[id]);
+  const groups=ids.map(id=>{
+    const g=groupsById[id],s=computeSummary(g);
+    return{gid:id,title:g.title||"未命名團購",rows:s.itemTotals,
+      qty:s.itemTotals.reduce((a,t)=>a+t.qty,0),amount:s.grand};
+  });
+  return{groups,
+    itemCount:groups.reduce((a,g)=>a+g.rows.length,0),
+    totalQty:groups.reduce((a,g)=>a+g.qty,0),
+    grand:groups.reduce((a,g)=>a+g.amount,0)};
+}
+async function ensureAllGroupsLoaded(){
+  const missing=Object.keys(index).filter(id=>!allGroups[id]);
+  if(!missing.length)return true;
+  if(MOCK)return false;
+  try{
+    const fetched=await Promise.all(missing.map(id=>dbGet("groups/"+id)));
+    missing.forEach((id,i)=>{allGroups[id]=normGroup(fetched[i],id);});
+    return true;
+  }catch(e){return false;}
+}
 function csvCell(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 
 /* ---------- teacher ---------- */
@@ -1076,12 +1099,23 @@ function renderTeacher(){
 }
 function renderSummary(){
   if(!teacher||!group)return;
-  const s=computeSummary(group);
-  let h="<h3 style='margin:6px 0'>品項彙總（給店家）</h3><div class='scrollx'><table><tr><th>品項</th><th>規格</th><th class='num'>單價</th><th class='num'>已訂／限量</th><th class='num'>金額</th></tr>";
-  s.itemTotals.forEach(t=>{h+="<tr><td>"+esc(t.name)+"</td><td>"+esc(t.spec)+"</td><td class='num'>"+money(t.price)+
-    "</td><td class='num'><strong>"+t.qty+" / "+(t.limit?t.limit+"（剩 "+t.remaining+(t.soldOut?"，已售完":"")+"）":"不限量")+"</strong></td><td class='num'>"+money(t.amount)+"</td></tr>";});
-  h+="<tr><th colspan='4'>總計</th><th class='num'>"+money(s.grand)+"</th></tr></table></div>";
   if(group&&gid)allGroups[gid]=group;
+  const merchant=computeMerchantSummary(allGroups,Object.keys(index));
+  const missingGroups=Object.keys(index).filter(id=>!allGroups[id]).length;
+  let h="<div class='row' style='margin:6px 0'><h3 style='margin:0;flex:1;min-width:190px'>商家總表（全部團購）</h3>"+
+    "<button type='button' id='printMerchantBtn' class='primary small'>🖨 列印商家總表</button>"+
+    "<button type='button' id='merchantCsvBtn' class='small'>⬇ 商家總表 CSV</button></div>"+
+    "<p class='muted' style='margin:4px 0 8px'>所有團購的貨品合併一表，直接給商家，不用分別進各團查看。"+
+    (missingGroups?"尚有 "+missingGroups+" 個團購載入中，列印或匯出時會先補齊。":"")+"</p>"+
+    "<div class='scrollx'><table><tr><th>團購</th><th>品項</th><th>規格</th><th class='num'>單價</th><th class='num'>已訂數量</th><th class='num'>金額</th></tr>";
+  merchant.groups.forEach(g=>{
+    if(!g.rows.length)h+="<tr><td><strong>"+esc(g.title)+"</strong></td><td colspan='5' class='muted'>尚無品項</td></tr>";
+    g.rows.forEach(t=>{h+="<tr><td>"+esc(g.title)+"</td><td>"+esc(t.name)+"</td><td>"+esc(t.spec)+"</td><td class='num'>"+money(t.price)+
+      "</td><td class='num'><strong>"+t.qty+"</strong>"+(t.limit?"<div class='muted'>限量 "+t.limit+"，剩 "+t.remaining+(t.soldOut?"，已售完":"")+"</div>":"")+
+      "</td><td class='num'>"+money(t.amount)+"</td></tr>";});
+    h+="<tr><th colspan='4'>"+esc(g.title)+" 小計</th><th class='num'>"+g.qty+"</th><th class='num'>"+money(g.amount)+"</th></tr>";
+  });
+  h+="<tr><th colspan='4'>全部團購總計（"+merchant.groups.length+" 團、"+merchant.itemCount+" 個品項）</th><th class='num'>"+merchant.totalQty+"</th><th class='num'>"+money(merchant.grand)+"</th></tr></table></div>";
   const merged=computeMergedSummary(allGroups);
   {
     h+="<div class='row' style='margin:18px 0 6px'><h3 style='margin:0;flex:1'>跨團合併應付（每人一列，已收 "+money(merged.paidSum)+"／應收 "+money(merged.grand)+"）</h3>"+
@@ -1097,6 +1131,42 @@ function renderSummary(){
     h+="<p class='muted'>勾「合併繳費」會把這個人所有團購一起標記已繳；取消則全部標記未繳。</p>";
   }
   $("summaryBox").innerHTML=h;
+  const withMerchant=fn=>{
+    if(!Object.keys(index).some(id=>!allGroups[id])){fn(computeMerchantSummary(allGroups,Object.keys(index)));return;}
+    ensureAllGroupsLoaded().then(ok=>{
+      if(ok)fn(computeMerchantSummary(allGroups,Object.keys(index)));
+      else alert("還有團購資料沒載入完成，商家總表不完整，請檢查網路後再試。");
+    });
+  };
+  const mpb=$("printMerchantBtn");
+  if(mpb)mpb.onclick=()=>withMerchant(m=>{
+    const d=new Date(),dateStr=d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate();
+    let ph="<h1>教師團購商家總表</h1><p class='pmeta'>列印日期："+dateStr+"　共 "+m.groups.length+" 個團購、"+m.itemCount+" 個品項　已訂總數量 "+m.totalQty+"　總金額 "+money(m.grand)+"</p>"+
+      "<table><thead><tr><th>團購</th><th>品項</th><th>規格</th><th class='num'>單價</th><th class='num'>已訂數量</th><th class='num'>金額</th></tr></thead><tbody>";
+    m.groups.forEach(g=>{
+      if(!g.rows.length)ph+="<tr><td><strong>"+esc(g.title)+"</strong></td><td colspan='5'>尚無品項</td></tr>";
+      g.rows.forEach(t=>{ph+="<tr><td>"+esc(g.title)+"</td><td>"+esc(t.name)+"</td><td>"+esc(t.spec)+"</td><td class='num'>"+money(t.price)+
+        "</td><td class='num'><strong>"+t.qty+"</strong></td><td class='num'>"+money(t.amount)+"</td></tr>";});
+      ph+="<tr><th colspan='4'>"+esc(g.title)+" 小計</th><th class='num'>"+g.qty+"</th><th class='num'>"+money(g.amount)+"</th></tr>";
+    });
+    ph+="</tbody></table><p class='ptotal'>全部團購總計：已訂 "+m.totalQty+"，總金額 "+money(m.grand)+"</p>";
+    $("printArea").innerHTML=ph;
+    window.print();
+  });
+  const mcb=$("merchantCsvBtn");
+  if(mcb)mcb.onclick=()=>withMerchant(m=>{
+    let rows=[["商家總表（全部團購）"],[],["團購","品項","規格","單價","已訂數量","金額"]];
+    m.groups.forEach(g=>{
+      if(!g.rows.length)rows.push([g.title,"尚無品項","","","",""]);
+      g.rows.forEach(t=>rows.push([g.title,t.name,t.spec,t.price,t.qty,t.amount]));
+      rows.push([g.title+" 小計","","","",g.qty,g.amount]);
+    });
+    rows.push(["全部團購總計","","","",m.totalQty,m.grand]);
+    const csv="\ufeff"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n");
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+    a.download="商家總表_全部團購.csv";a.click();URL.revokeObjectURL(a.href);
+  });
   const pb=$("printMergedBtn");
   if(pb)pb.onclick=()=>{
     const d=new Date(),dateStr=d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate();
@@ -1526,7 +1596,18 @@ function selftest(){
     $("doneOverlay").classList.contains("hidden")&&
     Math.abs(_cardTop()-10)<2&&
     !$("orderSuccessBanner").classList.contains("hidden"));
-  t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("品項彙總")>-1&&$("summaryBox").innerHTML.indexOf("跨團合併應付")>-1);
+  t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("商家總表（全部團購）")>-1&&$("summaryBox").innerHTML.indexOf("跨團合併應付")>-1);
+  const merchant=computeMerchantSummary(allGroups,Object.keys(index));
+  t("merchant summary all groups items",merchant.groups.length===2&&merchant.itemCount===5&&
+    merchant.groups[0].rows.length===3&&merchant.groups[1].rows.length===2&&
+    merchant.groups[1].rows[0].name==="紀念冊"&&merchant.groups[1].rows[0].qty===1);
+  t("merchant summary totals",merchant.totalQty===8&&merchant.grand===790&&
+    merchant.groups[0].amount===390&&merchant.groups[1].amount===400);
+  t("merchant table rendered all groups",$("summaryBox").textContent.indexOf("教師團購測試")>-1&&
+    $("summaryBox").textContent.indexOf("畢業紀念冊")>-1&&
+    $("summaryBox").textContent.indexOf("紀念冊")>-1&&
+    $("summaryBox").textContent.indexOf("全部團購總計")>-1&&
+    $("summaryBox").textContent.indexOf("$790")>-1&&!!$("printMerchantBtn")&&!!$("merchantCsvBtn"));
   t("only merged people table",$("summaryBox").innerHTML.indexOf("每人應付與繳費")===-1&&
     $("summaryBox").textContent.indexOf("未繳費：")===-1&&!!$("printMergedBtn"));
   t("merged one row per person",merged.people.filter(p=>p.name==="王小明").length===1&&wang.rows.length===2&&wang.rows.every(r=>r.content));
@@ -1535,6 +1616,12 @@ function selftest(){
   t("print list populated",$("printArea").textContent.indexOf("跨團合併清單")>-1&&
     $("printArea").textContent.indexOf("王小明")>-1&&$("printArea").textContent.indexOf("☐")>-1&&
     $("printArea").querySelectorAll("tbody tr").length===merged.people.length);
+  window.print=()=>{};
+  $("printMerchantBtn").click();window.print=_print;
+  t("merchant print populated all groups",$("printArea").textContent.indexOf("商家總表")>-1&&
+    $("printArea").textContent.indexOf("便當")>-1&&$("printArea").textContent.indexOf("紀念冊")>-1&&
+    $("printArea").textContent.indexOf("全部團購總計")>-1&&
+    $("printArea").querySelectorAll("tbody tr").length===7);
   t("query hidden by default toggle on",queryHidden===true&&$("queryHideToggle").checked===true);
   $("qDept").value="";$("qName").value="";renderQuery();
   t("query masked by default",$("queryBox").textContent.indexOf("•••")>-1&&
@@ -1577,7 +1664,7 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
   t("limit sold out",limB.limit===2&&limB.remaining===0&&limB.soldOut);
   t("unlimited item",itemLimitInfo(group,group.items[2],"","").limit===0);
   t("summary ordered/limit",s.itemTotals[0].qty===2&&s.itemTotals[0].limit===3&&s.itemTotals[0].remaining===1&&s.itemTotals[1].soldOut);
-  t("summary shows ordered/limit",$("summaryBox").textContent.indexOf("2 / 3")>-1&&$("summaryBox").textContent.indexOf("已售完")>-1);
+  t("summary shows ordered/limit",$("summaryBox").textContent.indexOf("限量 3，剩 1")>-1&&$("summaryBox").textContent.indexOf("已售完")>-1);
   $("deptIn").value="";$("nameIn").value="";myQty={};renderItems();
   t("order page remaining+soldout",$("itemList").textContent.indexOf("剩餘 1")>-1&&$("itemList").textContent.indexOf("已售完")>-1);
   const plusB=$("item-b").querySelector('[data-act="+"]');
