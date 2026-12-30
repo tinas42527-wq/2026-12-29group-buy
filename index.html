@@ -547,6 +547,7 @@ function isClosed(){ if(!group)return true; if(group.closed)return true;
 /* ---------- render ---------- */
 function applyView(){
   const admin=teacher&&activeView==="admin";
+  $("teacherBtn").classList.toggle("hidden",teacher); // 已登入有管理分頁，不再重複顯示管理者模式按鈕
   $("modeTabs").classList.toggle("hidden",!teacher);
   $("orderTabBtn").classList.toggle("on",!admin);
   $("adminTabBtn").classList.toggle("on",admin);
@@ -1651,6 +1652,7 @@ function selftest(){
     $("teacherCard").classList.contains("hidden"));
   teacher=true;setView("admin"); // 登入後預設管理分頁
   t("login defaults admin tab order hidden",activeView==="admin"&&
+    $("teacherBtn").classList.contains("hidden")&&
     !$("modeTabs").classList.contains("hidden")&&$("adminTabBtn").classList.contains("on")&&
     !$("teacherCard").classList.contains("hidden")&&
     $("studentCard").classList.contains("hidden")&&$("queryCard").classList.contains("hidden"));
@@ -1664,6 +1666,7 @@ function selftest(){
     $("studentCard").classList.contains("hidden")&&$("queryCard").classList.contains("hidden"));
   $("lockBtn").click();
   t("lock returns order only",!teacher&&activeView==="order"&&$("modeTabs").classList.contains("hidden")&&
+    !$("teacherBtn").classList.contains("hidden")&&
     !$("studentCard").classList.contains("hidden")&&$("teacherCard").classList.contains("hidden"));
   teacher=true;$("teacherBtn").textContent="🔓 管理者模式";setView("admin");
   t("teacher card above student card",$("teacherCard").compareDocumentPosition($("studentCard"))&Node.DOCUMENT_POSITION_FOLLOWING);
