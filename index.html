@@ -361,6 +361,7 @@ let teacherHash=null;  // null=unknown, ""=not set
 let myQty={};          // itemId -> qty (current group order form)
 let allGroups={};      // id -> normGroup (for cross-group combined totals)
 let drafts={};         // gid -> {itemId:qty} unsent / loaded quantities per group
+let submitting=false;  // 送出進行中鎖定，避免重複點／切換團購污染畫面
 let dirtyDrafts={};    // gid -> true when buyer edited quantities
 let loadedKey="";
 let itemImgs={}; // itemId -> compressed dataURL (editor state)
@@ -451,9 +452,9 @@ async function loadAll(){
       const ids=Object.keys(index);
       if(!gid||!index[gid])gid=ids[0]||"";
       allGroups={};
+      await flushQueue(); // 先補送離線訂單，再抓團購，補送結果立刻看得到
       if(gid){group=normGroup(await dbGet("groups/"+gid).catch(()=>({})),gid);allGroups[gid]=group;}
       else group=null;
-      flushQueue();
       // 其餘團購（合併金額／查詢用）背景載入，不擋第一畫面
       const rest=ids.filter(id=>id!==gid);
       if(rest.length){
@@ -470,6 +471,7 @@ async function loadAll(){
   render();
 }
 async function loadGroup(id){
+  if(submitting)return;
   if(teacher&&groupSettingsDirty()&&!confirm("團購設定有未儲存變更，離開會遺失。確定不儲存就切換／重新整理？"))return;
   if(gid)drafts[gid]=Object.assign({},myQty);
   gid=id;loadedKey="";
@@ -578,7 +580,8 @@ function renderItems(){
       div.querySelector(".subtotal").textContent=money(v*it.price);paintStock(v);
       if(plusBtn)plusBtn.disabled=!!info.limit&&v>=info.maxForMe;
       updateTotal();};
-    div.querySelectorAll("button").forEach(b=>b.onclick=()=>set((myQty[it.id]||0)+(b.dataset.act==="+"?1:-1)));
+    div.querySelectorAll("button").forEach(b=>b.onclick=()=>{if(!submitting)set((myQty[it.id]||0)+(b.dataset.act==="+"?1:-1));});
+    input.addEventListener("input",()=>{input.dataset.typed="1";});
     input.onchange=()=>set(input.value);
     box.appendChild(div);
   });
@@ -815,57 +818,105 @@ $("loadMineBtn").onclick=()=>{
   scrollToOrderForm();
 };
 function queueKey(){return "groupBuyQueue";}
-function flushQueue(){
-  let q=[];try{q=JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(e){}
+function readQueue(){try{return JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(e){return[];}}
+function writeQueue(q){try{localStorage.setItem(queueKey(),JSON.stringify(q));return true;}catch(e){return false;}}
+function queueOrder(path,rec){
+  // 同一筆訂單只留最新一份待補送，舊的不能在之後覆蓋新訂單
+  const q=readQueue().filter(j=>j.path!==path);
+  q.push({path,val:rec});
+  return writeQueue(q);
+}
+function removeQueued(path){
+  const q=readQueue(),rest=q.filter(j=>j.path!==path);
+  if(rest.length!==q.length)writeQueue(rest);
+}
+async function flushQueue(){
+  const q=readQueue();
   if(!q.length)return;
   const rest=[];
-  q.reduce((p,job)=>p.then(()=>dbPut(job.path,job.val).catch(()=>rest.push(job))),Promise.resolve())
-   .then(()=>{try{localStorage.setItem(queueKey(),JSON.stringify(rest));}catch(e){}
-     if(!rest.length&&q.length)setSave("ok","✓ 離線訂單已補送 "+nowT());});
+  for(const job of q){
+    try{
+      const cur=await dbGet(job.path).catch(()=>null);
+      // 雲端已有更新的同筆訂單（後來已成功送出）就丟掉舊的待補送，不覆蓋
+      if(cur&&cur.updatedAt&&job.val&&cur.updatedAt>job.val.updatedAt)continue;
+      await dbPut(job.path,job.val);
+    }catch(e){rest.push(job);}
+  }
+  writeQueue(rest);
+  if(!rest.length)setSave("ok","✓ 離線訂單已補送 "+nowT());
 }
 $("submitBtn").onclick=async()=>{
-  if(!group||isClosed())return;
+  if(submitting||!group||isClosed())return;
+  // 手打數量還沒觸發 change 就按送出時，先把打好的數量讀進來
+  group.items.forEach(it=>{
+    const inp=document.querySelector("#item-"+CSS.escape(it.id)+" input");
+    if(inp&&inp.dataset.typed)myQty[it.id]=Math.max(0,Math.min(999,parseInt(inp.value)||0));
+  });
   const v=readIdentity();
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
-  const qty={};Object.keys(myQty).forEach(k=>{if(myQty[k]>0)qty[k]=myQty[k];});
-  if(!MOCK&&group.items.some(it=>it.limit>0)){
-    setSave("busy","確認剩餘數量中…");
-    try{const fresh=normGroup(await dbGet("groups/"+gid),gid);
-      group.orders=fresh.orders;allGroups[gid]=group;}
-    catch(e){setSave("bad","⚠ 連不上雲端，無法確認限量剩餘，請連上網路再送出");
-      $("mineMsg").innerHTML='<span class="warn">限量品項需要連上雲端確認剩餘數量，這次沒有送出。</span>';return;}
-  }
-  const violations=limitViolations(group,qty,v.dept,v.name);
-  if(violations.length){
-    violations.forEach(x=>{myQty[x.it.id]=x.info.maxForMe;});
-    drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;renderItems();
-    const msg=violations.map(x=>"「"+x.it.name+"」限量 "+x.info.limit+"，已訂 "+x.info.ordered+"，你最多還能訂 "+x.info.maxForMe).join("；");
-    setSave("bad","⚠ 超過限量，訂單沒有送出");
-    $("mineMsg").innerHTML='<span class="warn">超過限量，訂單沒有送出：'+esc(msg)+'。數量已調整，請確認後再送出。</span>';
-    return;
-  }
-  const prevEntry=findOrderEntry(group,v.dept,v.name);
-  const prev=(prevEntry||{}).order||{};
-  const writeKey=prevEntry?prevEntry.key:v.key; // overwrite legacy-key order instead of duplicating
-  const rec={dept:v.dept,name:v.name,qty,paid:!!prev.paid,updatedAt:Date.now()};
-  setSave("busy","儲存中…");
-  if(MOCK){group.orders[writeKey]=rec;allGroups[gid]=group;drafts[gid]=Object.assign({},qty);delete dirtyDrafts[gid];
-    setSave("ok","✓ 已儲存 "+nowT());
-    $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
-    renderTeacher();renderItems();renderCombined();showOrderSuccess(v,rec,false);return;}
+  const qty={};group.items.forEach(it=>{if(myQty[it.id]>0)qty[it.id]=myQty[it.id];});
+  const submitGid=gid,submitGroup=group;
+  submitting=true;
+  const btn=$("submitBtn");btn.disabled=true;btn.textContent="送出中…";
+  $("deptIn").disabled=true;$("nameIn").disabled=true;
   try{
-    await dbPut("groups/"+gid+"/orders/"+encodeURIComponent(writeKey),rec);
-    group.orders[writeKey]=rec;allGroups[gid]=group;drafts[gid]=Object.assign({},qty);delete dirtyDrafts[gid];
-    setSave("ok","✓ 已儲存 "+nowT());
-    $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
-    renderItems();renderCombined();renderTeacher();showOrderSuccess(v,rec,false);
-  }catch(e){
-    let q=[];try{q=JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(_){}
-    q.push({path:"groups/"+gid+"/orders/"+encodeURIComponent(writeKey),val:rec});
-    try{localStorage.setItem(queueKey(),JSON.stringify(q));}catch(_){}
-    setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
-    $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。</span>';
-    renderTeacher();showOrderSuccess(v,rec,true);
+    let checkGroup=submitGroup;
+    if(!MOCK&&submitGroup.items.some(it=>it.limit>0)){
+      setSave("busy","確認剩餘數量中…");
+      try{const fresh=normGroup(await dbGet("groups/"+submitGid),submitGid);
+        checkGroup=fresh;submitGroup.orders=fresh.orders;allGroups[submitGid]=submitGroup;
+        if(fresh.closed||(fresh.deadline&&Date.now()>new Date(fresh.deadline).getTime())){
+          submitGroup.closed=fresh.closed;submitGroup.deadline=fresh.deadline;render();
+          setSave("bad","⚠ 這個團購已截止，訂單沒有送出");
+          $("mineMsg").innerHTML='<span class="warn">這個團購剛截止，訂單沒有送出。</span>';return;
+        }}
+      catch(e){setSave("bad","⚠ 連不上雲端，無法確認限量剩餘，請連上網路再送出");
+        $("mineMsg").innerHTML='<span class="warn">限量品項需要連上雲端確認剩餘數量，這次沒有送出。</span>';return;}
+    }
+    const violations=limitViolations(checkGroup,qty,v.dept,v.name);
+    if(violations.length){
+      violations.forEach(x=>{myQty[x.it.id]=x.info.maxForMe;if(qty[x.it.id]>x.info.maxForMe)qty[x.it.id]=x.info.maxForMe;});
+      drafts[submitGid]=Object.assign({},myQty);dirtyDrafts[submitGid]=true;renderItems();
+      const msg=violations.map(x=>"「"+x.it.name+"」限量 "+x.info.limit+"，已訂 "+x.info.ordered+"，你最多還能訂 "+x.info.maxForMe).join("；");
+      setSave("bad","⚠ 超過限量，訂單沒有送出");
+      $("mineMsg").innerHTML='<span class="warn">超過限量，訂單沒有送出：'+esc(msg)+'。數量已調整，請確認後再送出。</span>';
+      return;
+    }
+    const prevEntry=findOrderEntry(submitGroup,v.dept,v.name);
+    const prev=(prevEntry||{}).order||{};
+    const writeKey=prevEntry?prevEntry.key:v.key; // overwrite legacy-key order instead of duplicating
+    const rec={dept:v.dept,name:v.name,qty,paid:!!prev.paid,updatedAt:Date.now()};
+    const path="groups/"+submitGid+"/orders/"+encodeURIComponent(writeKey);
+    setSave("busy","儲存中…");
+    if(MOCK){submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;drafts[submitGid]=Object.assign({},qty);delete dirtyDrafts[submitGid];
+      removeQueued(path);
+      setSave("ok","✓ 已儲存 "+nowT());
+      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
+      renderTeacher();renderItems();renderCombined();showOrderSuccess(v,rec,false);return;}
+    try{
+      await dbPut(path,rec);
+      removeQueued(path); // 成功送出後，舊的待補送不能再覆蓋這筆
+      submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;drafts[submitGid]=Object.assign({},qty);delete dirtyDrafts[submitGid];
+      setSave("ok","✓ 已儲存 "+nowT());
+      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(myAmount())+"，合併總金額 "+money(combinedTotal())+"。</span>";
+      renderItems();renderCombined();renderTeacher();showOrderSuccess(v,rec,false);
+    }catch(e){
+      if(!queueOrder(path,rec)){
+        // 連本機都存不下就明說沒存下，不假裝待補送
+        setSave("bad","⚠ 訂單沒有存下，請檢查網路後再送出一次");
+        $("mineMsg").innerHTML='<span class="warn">網路失敗，這台裝置也存不下訂單，請連上網路後再送出一次。</span>';
+        return;
+      }
+      submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;
+      drafts[submitGid]=Object.assign({},qty);dirtyDrafts[submitGid]=true;
+      setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
+      $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。</span>';
+      renderItems();renderCombined();renderTeacher();showOrderSuccess(v,rec,true);
+    }
+  }finally{
+    submitting=false;
+    $("deptIn").disabled=false;$("nameIn").disabled=false;
+    btn.disabled=isClosed();btn.textContent=isClosed()?"已截止":"送出訂單";
   }
 };
 
@@ -1725,6 +1776,25 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
     itemLimitInfo(group,group.items[1],"","").remaining===2);
   t("clear orders keeps other groups",JSON.stringify(allGroups.g2.orders)===otherOrders);
   t("clear orders button disabled when empty",$("clearOrdersBtn").disabled);
+  // queue dedupe: same order queued twice keeps only latest; success removes it
+  localStorage.removeItem(queueKey());
+  queueOrder("groups/g1/orders/k",{updatedAt:1,qty:{a:1}});
+  queueOrder("groups/g1/orders/k",{updatedAt:2,qty:{a:2}});
+  const _q=readQueue();
+  t("queue dedupes same order latest only",_q.length===1&&_q[0].val.updatedAt===2);
+  removeQueued("groups/g1/orders/k");
+  t("queue removed after success",readQueue().length===0);
+  // typed qty without change event is read on submit
+  $("deptIn").value="教務處";$("nameIn").value="王小明";myQty={};dirtyDrafts={};renderItems();
+  const _inp=$("item-a").querySelector("input");_inp.value="2";
+  _inp.dispatchEvent(new Event("input",{bubbles:true}));
+  $("submitBtn").click();
+  const _entry=findOrderEntry(group,"教務處","王小明");
+  t("typed qty submitted without blur",!!_entry&&_entry.order.qty.a===2&&
+    !$("doneOverlay").classList.contains("hidden"));
+  $("doneCloseBtn").click();
+  t("submit button restored after submit",!submitting&&!$("submitBtn").disabled&&
+    $("submitBtn").textContent==="送出訂單"&&!$("deptIn").disabled);
   const box=$("selftestOut");box.classList.remove("hidden");
   box.innerHTML="<h2>Selftest: "+pass+" pass / "+fail+" fail</h2><pre>"+esc(out.join("\n"))+"</pre>";
   document.title="SELFTEST "+pass+"/"+(pass+fail);
