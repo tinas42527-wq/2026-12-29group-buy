@@ -13,7 +13,7 @@ background:linear-gradient(155deg,#f8f5dc 0%,#eef6da 24%,#e1f2e6 46%,#dbedf8 72%
 header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 2px 16px}
 h1{font-size:clamp(24px,5vw,32px);color:#272c63;margin:0;flex:1;min-width:180px;letter-spacing:.04em;font-weight:800}
 .card{background:rgba(255,255,252,.93);border:1px solid rgba(178,198,220,.65);border-radius:22px;padding:20px;margin:14px 0;box-shadow:0 6px 22px rgba(84,110,150,.08)}
-#queryCard{content-visibility:auto;contain-intrinsic-size:auto 320px}
+#queryCard{content-visibility:auto;contain-intrinsic-size:auto 96px}
 button,input,textarea,select{touch-action:manipulation}
 h2{font-size:19px;color:#272c63;margin:0 0 12px;letter-spacing:.03em}
 h3{color:#323a72;letter-spacing:.02em}
@@ -342,15 +342,19 @@ td.num,th.num{text-align:right;white-space:nowrap}
 
 
 <section id="queryCard" class="card">
-  <div class="row" style="justify-content:space-between">
+  <div class="row" style="justify-content:space-between;margin:0">
     <h2 style="margin:0">查詢訂單</h2>
+    <button id="queryToggleBtn" aria-expanded="false" aria-controls="queryCollapse" style="font-weight:700">展開查詢 ▾</button>
+  </div>
+  <div id="queryCollapse" class="hidden">
+  <div class="row" style="justify-content:flex-end;margin-top:8px">
     <label class="switchWrap" for="queryHideToggle"><span>隱藏內容</span>
       <input type="checkbox" id="queryHideToggle" class="switch" checked aria-label="隱藏查詢內容">
       <span class="switchTrack" aria-hidden="true"></span>
     </label>
   </div>
-  <p class="muted" style="margin:6px 0 0">預設隱藏處室、姓名、訂購內容與金額，保護隱私；查自己時可關閉「隱藏內容」顯示。</p>
-  <p style="margin:10px 0 0;font-weight:700">✏️ 訂錯可在此修改：填處室和姓名，按「讀取我的訂單來修改」，改完數量送出即覆蓋舊訂單；數量填 0 就是取消該品項。</p>
+  <p class="muted" style="margin:6px 0 0">內容預設隱藏，關閉「隱藏內容」可顯示。</p>
+  <p style="margin:8px 0 0;font-weight:700">✏️ 訂錯可在此修改：填處室姓名按「讀取我的訂單來修改」，改完送出覆蓋；數量 0 取消。</p>
   <div class="row">
     <div><label for="qDept">處室</label><input id="qDept" style="width:140px" placeholder="例：教務處"></div>
     <div style="flex:1;min-width:150px"><label for="qName">姓名</label><input id="qName" style="width:100%" placeholder="輸入姓名查自己，或留空看全部"></div>
@@ -367,6 +371,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <div id="queryBox" style="margin-top:10px"></div>
   </div>
   <p id="queryClosed" class="muted hidden">管理者目前未開放查詢訂單。</p>
+  </div>
 </section>
 
 <p class="muted">提醒：連結不要公開貼到網路上，知道連結的人都能填單；管理者有密碼鎖，但雲端資料本身不是加密的。</p>
@@ -381,7 +386,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <div class="big">✓</div>
     <h2 id="doneTitle">訂單已送出</h2>
     <div id="doneDetail"></div>
-    <p class="muted" id="doneHint">關閉後會回到上方團購切換區，點其他團購名稱就能繼續買，金額會自動合併；填單數量已歸零；要修改本團，請到下方查詢區按「讀取我的訂單來修改」回填後再改。</p>
+    <p class="muted" id="doneHint">關閉後會回到上方團購切換區，點其他團購名稱就能繼續買，金額會自動合併；填單數量已歸零；要修改本團，請展開下方「查詢訂單」按「讀取我的訂單來修改」回填後再改。</p>
     <button id="doneCloseBtn" class="primary" style="height:42px;padding:0 28px;font-size:16px">知道了，繼續買</button>
   </div>
 </div>
@@ -678,7 +683,7 @@ function renderItems(){
         $("mineMsg").innerHTML='<span class="warn">「'+esc(it.name)+'」限量 '+info.limit+'，目前最多還能訂 '+info.maxForMe+'，已自動調整。</span>';}
       myQty[it.id]=v;drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;input.value=v;hideOrderSuccessBanner();
       if(submittedCleared[gid]&&submittedCleared[gid]===identityKeyOrEmpty())
-        $("mineMsg").innerHTML='<span class="warn">已送出的數量已歸零；要修改舊訂單，請先到下方查詢區按「讀取我的訂單來修改」回填後再改。</span>';
+        $("mineMsg").innerHTML='<span class="warn">已送出的數量已歸零；要修改舊訂單，請先展開下方「查詢訂單」按「讀取我的訂單來修改」回填後再改。</span>';
       div.querySelector(".subtotal").textContent=money(v*it.price);paintStock(v);
       if(plusBtn)plusBtn.disabled=!!info.limit&&v>=info.maxForMe;
       updateTotal();};
@@ -851,6 +856,13 @@ $("lightNext").onclick=()=>openLight(lightIdx+1);
 $("lightbox").addEventListener("click",e=>{if(e.target===$("lightbox"))$("lightbox").classList.add("hidden");});
 
 /* ---------- public order query ---------- */
+$("queryToggleBtn").onclick=()=>{
+  const box=$("queryCollapse"),open=box.classList.contains("hidden");
+  box.classList.toggle("hidden",!open);
+  $("queryToggleBtn").textContent=open?"收合查詢 ▴":"展開查詢 ▾";
+  $("queryToggleBtn").setAttribute("aria-expanded",String(open));
+  if(open)renderQuery();
+};
 function renderQuery(){
   const card=$("queryCard");if(!card)return;
   const open=queryOpen||teacher;
@@ -965,7 +977,7 @@ $("submitBtn").onclick=async()=>{
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
   const qty={};group.items.forEach(it=>{if(myQty[it.id]>0)qty[it.id]=myQty[it.id];});
   if(!Object.keys(qty).length&&submittedCleared[gid]===v.key&&findOrderEntry(group,v.dept,v.name)){
-    $("mineMsg").innerHTML='<span class="warn">訂單已送出、數量已歸零；要修改或取消，請先到下方查詢區按「讀取我的訂單來修改」回填。</span>';return;}
+    $("mineMsg").innerHTML='<span class="warn">訂單已送出、數量已歸零；要修改或取消，請先展開下方「查詢訂單」按「讀取我的訂單來修改」回填。</span>';return;}
   const submitGid=gid,submitGroup=group;
   submitting=true;
   const btn=$("submitBtn");btn.disabled=true;btn.textContent="送出中…";
@@ -1764,6 +1776,20 @@ function selftest(){
     $("queryCard").contains($("loadMineBtn"))&&!$("studentCard").contains($("loadMineBtn"))&&
     $("loadMineBtn").textContent.indexOf("讀取我的訂單來修改")>-1&&
     $("queryCard").textContent.indexOf("訂錯可在此修改")>-1);
+  t("query collapsed by default title and expand only",
+    $("queryCollapse").classList.contains("hidden")&&
+    $("queryToggleBtn").textContent.indexOf("展開查詢")>-1&&
+    $("queryToggleBtn").getAttribute("aria-expanded")==="false");
+  $("queryToggleBtn").click();
+  t("query expand shows query and modify controls",
+    !$("queryCollapse").classList.contains("hidden")&&
+    $("queryToggleBtn").textContent.indexOf("收合查詢")>-1&&
+    $("queryToggleBtn").getAttribute("aria-expanded")==="true"&&
+    !$("qName").offsetParent===false);
+  $("queryToggleBtn").click();
+  t("query collapse again hides controls",
+    $("queryCollapse").classList.contains("hidden")&&
+    $("queryToggleBtn").textContent.indexOf("展開查詢")>-1);
   window.scrollTo(0,document.body.scrollHeight);
   $("qDept").value="教務處";$("qName").value="王小明";
   $("deptIn").value="";$("nameIn").value="";myQty={};dirtyDrafts={};
