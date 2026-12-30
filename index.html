@@ -581,7 +581,10 @@ function identityKeyOrEmpty(){const d=$("deptIn").value.trim(),n=$("nameIn").val
   return d&&n?orderKey(d,n):"";}
 function combinedRows(){
   if(group&&gid)allGroups[gid]=group;
-  if(gid)drafts[gid]=Object.assign({},myQty);
+  // 只有使用者真的改過數量（dirty）或本團已有數量時才覆寫草稿；
+  // 否則背景重繪會把剛讀取回填的本團訂單洗成空的（小計變 $0）
+  if(gid&&(dirtyDrafts[gid]||Object.keys(myQty).some(k=>myQty[k]>0)))
+    drafts[gid]=Object.assign({},myQty);
   const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
   const key=dept&&name?orderKey(dept,name):"";
   return Object.keys(index).map(id=>{
@@ -598,24 +601,32 @@ function renderCombined(){
   const box=$("combinedBox");if(!box)return;
   const rows=combinedRows(),total=rows.reduce((s,r)=>s+r.amount,0);
   $("combinedTotal").textContent=money(total);
-  if(Object.keys(index).length<2){box.innerHTML="合併總金額：<span class='grand'>"+money(total)+"</span>";return;}
-  box.innerHTML="<strong>我的合併金額（跨團購）</strong>"+
-    rows.map(r=>"<div>"+esc(r.title)+(r.current?"（本團）":"")+"："+money(r.amount)+
+  // 合併總金額已在下方固定列顯示，這裡只列各團明細，不重複總額
+  const detail=rows.filter(r=>r.amount>0);
+  if(detail.length<2){box.innerHTML="";box.classList.add("hidden");return;}
+  box.classList.remove("hidden");
+  box.innerHTML="<strong>我的各團金額</strong>"+
+    detail.map(r=>"<div>"+esc(r.title)+(r.current?"（本團）":"")+"："+money(r.amount)+
       (r.source?' <span class="muted">'+esc(r.source)+"</span>":"")+"</div>").join("")+
-    "<div>合併總金額：<span class='grand'>"+money(total)+"</span></div>"+
     (identityKeyOrEmpty()?"":'<div class="muted">填處室和姓名後，會自動帶入其他團購已送出的訂單一起計算。</div>');
 }
 function loadMineIntoDrafts(announce){
   const v=readIdentity();if(v.err)return false;
-  let found=0;
+  if(group&&gid)allGroups[gid]=group; // 本團以目前畫面這份為準，避免讀到舊副本
+  let found=0,foundCurrent=false;
   Object.keys(allGroups).forEach(id=>{
     const f=findOrderEntry(allGroups[id],v.dept,v.name);
-    if(f){found++;if(!dirtyDrafts[id])drafts[id]=Object.assign({},f.order.qty||{});}
+    if(f){found++;if(id===gid)foundCurrent=true;
+      if(!dirtyDrafts[id])drafts[id]=Object.assign({},f.order.qty||{});}
   });
   loadedKey=v.key;
-  if(announce)$("mineMsg").innerHTML=found
-    ?'<span class="ok">已讀取你在 '+found+' 個團購的訂單，合併金額在下方；改完各團分別按送出。</span>'
-    :'<span class="muted">你還沒填過，選好數量按送出。</span>';
+  // 本團數量立刻填回品項並更新小計，不靠呼叫端記得同步
+  if(foundCurrent&&!dirtyDrafts[gid])myQty=Object.assign({},drafts[gid]||{});
+  if(announce){
+    if(foundCurrent)$("mineMsg").innerHTML='<span class="ok">✓ 本團訂單已填回下方數量（小計 '+money(myAmount())+'），改完按送出即可覆蓋。</span>';
+    else if(found)$("mineMsg").innerHTML='<span class="ok">本團你還沒訂；你在其他 '+found+' 個團購有訂單，合併金額在下方固定列，點上方團購名稱可切換查看。</span>';
+    else $("mineMsg").innerHTML='<span class="muted">你還沒填過，選好數量按送出。</span>';
+  }
   return true;
 }
 function showOrderSuccess(v,rec,queued){
@@ -1392,7 +1403,11 @@ function selftest(){
   $("deptIn").value="教務處";$("nameIn").value="王小明";dirtyDrafts={};loadMineIntoDrafts(false);
   myQty=Object.assign({},drafts[gid]||{});renderItems();renderCombined();
   t("combined two groups total",combinedTotal()===150+400);
-  t("combined panel shows both",$("combinedBox").textContent.indexOf("畢業紀念冊")>-1&&$("combinedBox").textContent.indexOf("$550")>-1);
+  t("combined panel shows both without duplicate total",$("combinedBox").textContent.indexOf("畢業紀念冊")>-1&&$("combinedBox").textContent.indexOf("$400")>-1&&$("combinedBox").textContent.indexOf("合併總金額")===-1);
+  myQty={};dirtyDrafts={};renderCombined();
+  t("background render keeps loaded draft for combined",drafts[gid].a===1&&combinedTotal()===550);
+  $("loadMineBtn").click();
+  t("load mine refills current qty and subtotal",myQty.a===1&&myQty.b===2&&$("myTotal").textContent==="$150"&&$("mineMsg").textContent.indexOf("本團訂單已填回")>-1);
   const merged=computeMergedSummary(allGroups);
   const wang=merged.people.find(p=>p.name==="王小明");
   t("merged summary person total",!!wang&&wang.total===550&&wang.status==="部分繳費");
