@@ -30,6 +30,12 @@ input,textarea,select{font:inherit;border:1px solid #b7cbdf;border-radius:13px;p
 input:focus,textarea:focus,select:focus{border-color:#7fb0d8;box-shadow:0 0 0 3px rgba(127,176,216,.18);outline:none}
 textarea{width:100%;min-height:110px;line-height:1.6}
 label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
+.renameBox{background:linear-gradient(120deg,rgba(255,246,214,.95),rgba(224,243,225,.95),rgba(222,240,252,.95));border:1.5px solid #9fc6a8;border-radius:18px;padding:14px;margin:0 0 14px}
+.renameBox label{font-size:16px;font-weight:800;color:#272c63;margin:0 0 8px}
+.renameRow{display:flex;gap:8px;align-items:stretch}
+.renameRow input{flex:1;min-width:0;font-size:17px;font-weight:700}
+.renameRow button{flex:0 0 auto}
+.renameBox .muted{margin:8px 0 0}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .caps{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:thin;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .cap{flex:0 0 auto;height:36px;padding:0 17px;border-radius:999px;border:1px solid #b7cbdf;background:rgba(255,255,255,.92);font-size:14px;color:#2c3650}
@@ -186,6 +192,14 @@ td.num,th.num{text-align:right;white-space:nowrap}
 
 <section id="teacherCard" class="card hidden">
   <h2>🔓 管理者區</h2><p id="teacherEmptyMsg" class="muted hidden">還沒有團購，按「＋ 新增團購」開始建立。</p>
+  <div class="renameBox">
+    <label for="fTitle">✏️ 團購名稱（改這裡）</label>
+    <div class="renameRow">
+      <input id="fTitle" placeholder="例：美國富士蘋果" autocomplete="off">
+      <button id="saveTitleBtn" class="primary" type="button">儲存名稱</button>
+    </div>
+    <p class="muted">改完按「儲存名稱」，上方團購膠囊和標題會一起更新。</p>
+  </div>
   <div class="row">
     <button id="newGroupBtn" class="primary">＋ 新增團購</button>
     <button id="copyGroupBtn">⧉ 複製這個團購</button>
@@ -197,7 +211,6 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <label style="margin:0;font-size:14px"><input type="checkbox" id="queryOpenToggle" checked style="width:20px;height:20px;vertical-align:-4px"> 開放訂購者查詢訂單</label>
   </div>
 
-  <label>團購標題</label><input id="fTitle" style="width:100%">
   <div class="row">
     <div style="flex:1;min-width:180px"><label>截止時間</label><input id="fDeadline" type="datetime-local" style="width:100%"></div>
     <div style="flex:2;min-width:200px"><label>說明（繳費方式等）</label><input id="fNote" style="width:100%"></div>
@@ -1035,7 +1048,8 @@ function renderTeacher(){
   $("queryOpenToggle").checked=queryOpen;
   const noGroup=!group;
   $("teacherEmptyMsg").classList.toggle("hidden",!noGroup);
-  ["toggleClosedBtn","clearOrdersBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn","copyGroupBtn"].forEach(id=>{$(id).disabled=noGroup;});
+  ["toggleClosedBtn","clearOrdersBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn","copyGroupBtn","saveTitleBtn"].forEach(id=>{$(id).disabled=noGroup;});
+  $("fTitle").disabled=noGroup;if(noGroup)$("fTitle").value="";
   if(group)$("clearOrdersBtn").disabled=!Object.keys(group.orders||{}).length;
   if(noGroup){setGroupSaveStatus("dirty","尚未建立團購");$("summaryBox").innerHTML="";
     $("itemEditor").innerHTML='<p class="muted">先按上方「＋ 新增團購」（或直接按下方「＋ 加品項」），就會出現品項卡，可填名稱、說明並加照片。</p>';
@@ -1154,6 +1168,35 @@ async function saveGroup(){
     setSave("bad","⚠ 儲存失敗，請檢查網路再按一次儲存");refreshGroupSaveStatus();return;}
   renderTeacher._filled="";render();
 }
+async function saveTitle(){
+  if(!group||!gid)return;
+  const title=$("fTitle").value.trim();
+  if(!title){alert("團購名稱不能空白，請填名稱再儲存。");$("fTitle").focus();return;}
+  if(title===group.title){setSave("ok","✓ 名稱沒有變更");refreshGroupSaveStatus();return;}
+  const savedAt=Date.now();
+  const nextIndex=Object.assign({},index[gid]||{deadline:group.deadline,closed:group.closed},{title});
+  setSave("busy","儲存名稱中…");
+  try{
+    if(!MOCK){
+      await dbPatch("groups/"+gid,{title,updatedAt:savedAt});
+      await dbPut("index/"+gid,nextIndex);
+    }
+  }catch(e){
+    setSave("bad","⚠ 名稱儲存失敗，請檢查網路再按一次");
+    return;
+  }
+  group.title=title;group.updatedAt=savedAt;allGroups[gid]=group;index[gid]=nextIndex;
+  $("fTitle").value=title;
+  try{const base=JSON.parse(editorBaseline||"{}");base.title=title;editorBaseline=JSON.stringify(base);}catch(e){}
+  groupSavedAt=savedAt;groupSaveFailed=false;
+  setSave("ok","✓ 名稱已儲存 "+nowT());
+  renderCaps();
+  const head=$("groupHead");
+  if(head&&head.querySelector("strong"))head.querySelector("strong").textContent=title;
+  refreshGroupSaveStatus();renderSummary();
+}
+$("saveTitleBtn").onclick=saveTitle;
+$("fTitle").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();saveTitle();}});
 $("saveGroupBtn").onclick=saveGroup;
 ["fTitle","fDeadline","fNote"].forEach(id=>$(id).addEventListener("input",markGroupDirty));
 $("itemEditor").addEventListener("input",markGroupDirty);
@@ -1412,6 +1455,17 @@ function selftest(){
   t("add item enabled with no group",!$("addItemBtn").disabled&&$("itemEditor").textContent.indexOf("加品項")>-1);
   group=savedGroup;renderTeacher._filled="";renderTeacher();
   t("editor desc+photo inputs",!!$("itemEditor").querySelector("textarea.desc")&&!!$("itemEditor").querySelector("input.photoIn"));
+  t("rename box prominent at admin top",
+    $("teacherCard").textContent.indexOf("團購名稱（改這裡）")>-1&&
+    $("fTitle").compareDocumentPosition($("newGroupBtn"))&Node.DOCUMENT_POSITION_FOLLOWING&&
+    $("saveTitleBtn").textContent.indexOf("儲存名稱")>-1);
+  $("fTitle").value="改名測試團購";saveTitle();
+  t("rename syncs capsule and heading",
+    group.title==="改名測試團購"&&index[gid].title==="改名測試團購"&&
+    $("groupCaps").textContent.indexOf("改名測試團購")>-1&&
+    $("groupHead").textContent.indexOf("改名測試團購")>-1&&
+    !groupSettingsDirty());
+  $("fTitle").value="教師團購測試";saveTitle();
   t("group save status saved with time",$("groupSaveStatus").textContent.indexOf("✓ 已儲存 ")===0);
   const price0=$("itemEditor").querySelector(".editcard .price"),oldPrice=price0.value;
   price0.value="95";price0.dispatchEvent(new Event("input",{bubbles:true}));
