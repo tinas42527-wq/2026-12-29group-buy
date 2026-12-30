@@ -63,6 +63,9 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .cap.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;font-weight:700;box-shadow:0 4px 12px rgba(77,114,168,.25)}
 #multiHint{margin-top:8px;padding:10px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.6}
 #groupSwitchCard{scroll-margin-top:10px}
+.modeTabs{display:flex;gap:6px;padding:6px;margin:14px 0 0;border:1px solid rgba(178,198,220,.65);border-radius:999px;background:rgba(255,255,252,.93);box-shadow:0 6px 22px rgba(84,110,150,.08)}
+.modeTabs button{flex:1;height:42px;font-size:16px;font-weight:700;border-color:transparent;background:transparent}
+.modeTabs button.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;box-shadow:0 4px 12px rgba(77,114,168,.25)}
 .switchWrap{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:700;color:#2c3650;cursor:pointer}
 .switchWrap .switch{position:absolute;opacity:0;width:1px;height:1px}
 .switchTrack{position:relative;flex:0 0 auto;width:46px;height:26px;border-radius:999px;background:#cbd5e1;border:1px solid #aebfd2;transition:background .15s ease}
@@ -213,6 +216,11 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <div class="row"><strong>團購：</strong><div class="caps" id="groupCaps" style="flex:1"></div></div>
   <div id="multiHint" class="hidden">📣 本頁有多個團購，請點上方名稱逐一切換填單，金額會合併計算。</div>
   <div id="groupHead" style="margin-top:8px"></div>
+</div>
+
+<div id="modeTabs" class="modeTabs hidden" role="tablist" aria-label="填單與管理切換">
+  <button id="orderTabBtn" type="button" role="tab" aria-selected="true">🛒 填單</button>
+  <button id="adminTabBtn" type="button" role="tab" aria-selected="false">🔓 管理</button>
 </div>
 
 <section id="teacherCard" class="card hidden">
@@ -402,6 +410,7 @@ let index={};          // id -> {title,deadline,closed}
 let group=null;        // current group full data
 let gid=params.get("g")||"";
 let teacher=false;
+let activeView="order"; // order=填單（含查詢）| admin=管理；未登入只有填單
 let teacherHash=null;  // null=unknown, ""=not set
 let myQty={};          // itemId -> qty (current group order form)
 let allGroups={};      // id -> normGroup (for cross-group combined totals)
@@ -536,6 +545,25 @@ function isClosed(){ if(!group)return true; if(group.closed)return true;
   if(group.deadline&&Date.now()>new Date(group.deadline).getTime())return true; return false; }
 
 /* ---------- render ---------- */
+function applyView(){
+  const admin=teacher&&activeView==="admin";
+  $("modeTabs").classList.toggle("hidden",!teacher);
+  $("orderTabBtn").classList.toggle("on",!admin);
+  $("adminTabBtn").classList.toggle("on",admin);
+  $("orderTabBtn").setAttribute("aria-selected",String(!admin));
+  $("adminTabBtn").setAttribute("aria-selected",String(admin));
+  $("teacherCard").classList.toggle("hidden",!admin);
+  $("studentCard").classList.toggle("hidden",admin);
+  $("queryCard").classList.toggle("hidden",admin);
+}
+function setView(view){
+  activeView=(teacher&&view==="admin")?"admin":"order";
+  if(activeView==="admin")renderTeacher();
+  else{renderItems();renderCombined();renderQuery();}
+  applyView();
+}
+$("orderTabBtn").onclick=()=>setView("order");
+$("adminTabBtn").onclick=()=>setView("admin");
 function renderCaps(){
   const caps=$("groupCaps");if(!caps)return;caps.innerHTML="";
   const ids=Object.keys(index);
@@ -559,7 +587,7 @@ function render(){
   if(group)group.photos.forEach((src,i)=>{const fig=document.createElement("figure");const im=document.createElement("img");
     im.loading=i?"lazy":"eager";im.decoding="async";
     im.src=src;im.alt="團購照片"+(i+1);im.onclick=()=>openLight(i);fig.appendChild(im);wall.appendChild(fig);});
-  renderItems();renderTeacher();renderCombined();renderQuery();
+  renderItems();renderTeacher();renderCombined();renderQuery();applyView();
 }
 function itemOrderedQty(g,itemId,excludeDept,excludeName){
   let total=0,own=0;
@@ -860,6 +888,7 @@ $("loadMineBtn").onclick=()=>{
   dirtyDrafts={};loadMineIntoDrafts(true);
   myQty=Object.assign({},drafts[gid]||{});
   renderItems();renderCombined();
+  if(activeView!=="order")setView("order");
   scrollToOrderForm();
 };
 function queueKey(){return "groupBuyQueue";}
@@ -1063,18 +1092,21 @@ $("pwOkBtn").onclick=async()=>{
     teacherHash=h;
   }
   closePw();
+  const wasTeacher=teacher;
   teacher=true;$("teacherBtn").textContent="🔓 管理者模式";
-  renderTeacher();$("teacherCard").scrollIntoView({behavior:"smooth"});
+  if(wasTeacher){renderTeacher();applyView();}
+  else setView("admin"); // 登入後預設管理分頁，填單隱藏
+  $("modeTabs").scrollIntoView({behavior:"smooth",block:"start"});
 };
 $("teacherBtn").onclick=async()=>{
-  if(teacher){$("teacherCard").scrollIntoView({behavior:"smooth"});return;}
+  if(teacher){setView("admin");$("modeTabs").scrollIntoView({behavior:"smooth",block:"start"});return;}
   $("teacherBtn").textContent="連線中…";
   try{ if(teacherHash===null)teacherHash=MOCK?"mock":((await dbGet("teacherHash"))||""); }
   catch(e){$("teacherBtn").textContent="🔒 管理者";alert("連不上雲端，請檢查網路後再按一次。");return;}
   $("teacherBtn").textContent="🔒 管理者";
   openPw(teacherHash?"login":"setup");
 };
-$("lockBtn").onclick=()=>{teacher=false;$("teacherBtn").textContent="🔒 管理者";renderTeacher();renderQuery();};
+$("lockBtn").onclick=()=>{teacher=false;activeView="order";$("teacherBtn").textContent="🔒 管理者";renderTeacher();renderQuery();applyView();};
 $("changePwBtn").onclick=()=>openPw("change");
 async function compressImage(file){
   const url=URL.createObjectURL(file);
@@ -1162,8 +1194,8 @@ $("groupPhotoIn").onchange=async e=>{
 };
 function renderTeacher(){
   const card=$("teacherCard");
-  if(!teacher){card.classList.add("hidden");return;}
-  card.classList.remove("hidden");
+  if(!teacher){card.classList.add("hidden");applyView();return;}
+  card.classList.toggle("hidden",activeView!=="admin");
   $("queryOpenToggle").checked=queryOpen;
   const noGroup=!group;
   $("teacherEmptyMsg").classList.toggle("hidden",!noGroup);
@@ -1479,7 +1511,7 @@ async function copyGroup(){
   history.replaceState(null,"","?g="+encodeURIComponent(gid));
   setSave("ok","✓ 已複製團購 "+nowT());
   render();
-  $("teacherCard").scrollIntoView({behavior:"smooth",block:"start"});
+  setView("admin");$("teacherCard").scrollIntoView({behavior:"smooth",block:"start"});
 }
 $("copyGroupBtn").onclick=copyGroup;
 
@@ -1614,7 +1646,26 @@ function selftest(){
   $("nameIn").value="";
   t("identity empty blocked",!!readIdentity().err);
   myQty={a:2,b:1};t("my amount",myAmount()===210);
-  teacher=true;renderTeacher();
+  t("unlogged only order view no tabs",!teacher&&$("modeTabs").classList.contains("hidden")&&
+    !$("studentCard").classList.contains("hidden")&&!$("queryCard").classList.contains("hidden")&&
+    $("teacherCard").classList.contains("hidden"));
+  teacher=true;setView("admin"); // 登入後預設管理分頁
+  t("login defaults admin tab order hidden",activeView==="admin"&&
+    !$("modeTabs").classList.contains("hidden")&&$("adminTabBtn").classList.contains("on")&&
+    !$("teacherCard").classList.contains("hidden")&&
+    $("studentCard").classList.contains("hidden")&&$("queryCard").classList.contains("hidden"));
+  $("orderTabBtn").click();
+  t("order tab shows form+query hides admin",activeView==="order"&&$("orderTabBtn").classList.contains("on")&&
+    $("teacherCard").classList.contains("hidden")&&
+    !$("studentCard").classList.contains("hidden")&&!$("queryCard").classList.contains("hidden"));
+  $("adminTabBtn").click();
+  t("admin tab hides form+query",activeView==="admin"&&
+    !$("teacherCard").classList.contains("hidden")&&
+    $("studentCard").classList.contains("hidden")&&$("queryCard").classList.contains("hidden"));
+  $("lockBtn").click();
+  t("lock returns order only",!teacher&&activeView==="order"&&$("modeTabs").classList.contains("hidden")&&
+    !$("studentCard").classList.contains("hidden")&&$("teacherCard").classList.contains("hidden"));
+  teacher=true;$("teacherBtn").textContent="🔓 管理者模式";setView("admin");
   t("teacher card above student card",$("teacherCard").compareDocumentPosition($("studentCard"))&Node.DOCUMENT_POSITION_FOLLOWING);
   t("admin sections grouped",!!$("adminSettings")&&!!$("adminDanger")&&!!$("adminSummary")&&!!$("adminBackup")&&
     $("adminDanger").contains($("clearOrdersBtn"))&&$("adminDanger").contains($("delGroupBtn"))&&
@@ -1655,6 +1706,7 @@ function selftest(){
   $("groupPhotoEditor").querySelector("[data-a=del]").click();
   t("photo editor delete",groupPhotos.length===1);
   t("readEditor keeps photos",readEditor().photos.length===1);
+  setView("order");
   $("deptIn").value="教務處";$("nameIn").value="王小明";dirtyDrafts={};loadMineIntoDrafts(false);
   myQty=Object.assign({},drafts[gid]||{});renderItems();renderCombined();
   t("combined two groups total",combinedTotal()===150+400);
