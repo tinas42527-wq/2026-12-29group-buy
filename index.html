@@ -8,19 +8,19 @@
 <style>
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;overflow-anchor:none}body{margin:0;overscroll-behavior-y:contain;overflow-anchor:none;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#2c3650;line-height:1.55;
-background:linear-gradient(155deg,#f8f5dc 0%,#eef6da 24%,#e1f2e6 46%,#dbedf8 72%,#e7e3f6 100%);background-attachment:fixed;min-height:100dvh}
+background:linear-gradient(155deg,#f8f5dc 0%,#eef6da 24%,#e1f2e6 46%,#dbedf8 72%,#e7e3f6 100%);min-height:100dvh}
 .wrap{max-width:980px;margin:0 auto;padding:20px 16px 64px}
 header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 2px 16px}
 h1{font-size:clamp(24px,5vw,32px);color:#272c63;margin:0;flex:1;min-width:180px;letter-spacing:.04em;font-weight:800}
-.card{background:rgba(255,255,252,.93);border:1px solid rgba(178,198,220,.65);border-radius:22px;padding:20px;margin:14px 0;box-shadow:0 6px 22px rgba(84,110,150,.08)}
+.card{background:rgba(255,255,252,.93);border:1px solid rgba(178,198,220,.65);border-radius:22px;padding:20px;margin:14px 0;box-shadow:0 2px 8px rgba(84,110,150,.06)}
 #queryCard{content-visibility:auto;contain-intrinsic-size:auto 96px}
 button,input,textarea,select{touch-action:manipulation}
 h2{font-size:19px;color:#272c63;margin:0 0 12px;letter-spacing:.03em}
 h3{color:#323a72;letter-spacing:.02em}
 button{font:inherit;cursor:pointer;border:1px solid #b7cbdf;background:linear-gradient(180deg,#ffffff,#f0f6fb);color:#2c3650;
-border-radius:999px;padding:0 17px;height:38px;font-size:14px;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
-button:hover:not(:disabled){border-color:#8fb3d4;box-shadow:0 3px 10px rgba(84,110,150,.14)}
-button:active:not(:disabled){transform:translateY(1px)}
+border-radius:999px;padding:0 17px;height:38px;font-size:14px;transition:border-color .15s ease}
+button:hover:not(:disabled){border-color:#8fb3d4}
+button:active:not(:disabled){background:#e8f1fa}
 button:disabled{opacity:.45;cursor:not-allowed}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid rgba(90,167,214,.4);outline-offset:2px}
 button.primary{background:linear-gradient(120deg,#79bd83,#57a3cf);color:#fff;border-color:#57a3cf;font-weight:700}
@@ -39,7 +39,7 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .adminHead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .adminHead h2{margin:0;flex:1;min-width:150px}
 .adminHead .row{margin-left:auto}
-.adminSection{border:1px solid #d7e3ef;border-radius:18px;padding:16px;margin:14px 0;background:linear-gradient(180deg,rgba(255,255,252,.96),rgba(246,250,246,.9))}
+.adminSection{content-visibility:auto;contain-intrinsic-size:auto 480px;border:1px solid #d7e3ef;border-radius:18px;padding:16px;margin:14px 0;background:linear-gradient(180deg,rgba(255,255,252,.96),rgba(246,250,246,.9))}
 .adminSection>h3{margin:0 0 12px;font-size:17px;color:#272c63}
 .adminSection .renameBox{margin-bottom:12px}
 .adminActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
@@ -68,12 +68,12 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 #groupSwitchRow.horizontal>strong{padding-top:0}
 .cap{flex:0 1 auto;max-width:100%;height:auto;min-height:36px;padding:6px 17px;border-radius:999px;border:1px solid #b7cbdf;background:rgba(255,255,255,.92);font-size:14px;line-height:1.35;color:#2c3650;white-space:normal;overflow-wrap:anywhere;text-align:center}
 .caps.horizontal .cap{flex:0 0 auto;height:36px;padding:0 17px;white-space:nowrap}
-.cap.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;font-weight:700;box-shadow:0 4px 12px rgba(77,114,168,.25)}
+.cap.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;font-weight:700;box-shadow:none}
 #multiHint{margin-top:8px;padding:10px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.6}
 #groupSwitchCard{scroll-margin-top:10px}
-.modeTabs{display:flex;gap:6px;padding:6px;margin:14px 0 0;border:1px solid rgba(178,198,220,.65);border-radius:999px;background:rgba(255,255,252,.93);box-shadow:0 6px 22px rgba(84,110,150,.08)}
+.modeTabs{display:flex;gap:6px;padding:6px;margin:14px 0 0;border:1px solid rgba(178,198,220,.65);border-radius:999px;background:rgba(255,255,252,.93);box-shadow:0 2px 8px rgba(84,110,150,.06)}
 .modeTabs button{flex:1;height:42px;font-size:16px;font-weight:700;border-color:transparent;background:transparent}
-.modeTabs button.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;box-shadow:0 4px 12px rgba(77,114,168,.25)}
+.modeTabs button.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;box-shadow:none}
 .switchWrap{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:700;color:#2c3650;cursor:pointer}
 .switchWrap .switch{position:absolute;opacity:0;width:1px;height:1px}
 .switchTrack{position:relative;flex:0 0 auto;width:46px;height:26px;border-radius:999px;background:#cbd5e1;border:1px solid #aebfd2;transition:background .15s ease}
@@ -93,7 +93,7 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 #groupSaveStatus.bad{background:#fdecea;border-color:#f0b4ac;color:#a33b2e}
 #groupSaveStatus.busy{background:#eef4fb;border-color:#b9cbe0;color:#2b2f6b}
 .item{display:flex;gap:16px;align-items:center;padding:16px;margin:12px 0;border:1px solid rgba(190,210,198,.75);border-radius:20px;
-background:linear-gradient(135deg,rgba(255,253,244,.96),rgba(243,250,243,.92) 55%,rgba(238,246,252,.94));box-shadow:0 4px 16px rgba(96,124,112,.07);content-visibility:auto;contain-intrinsic-size:auto 150px}
+background:linear-gradient(135deg,rgba(255,253,244,.96),rgba(243,250,243,.92) 55%,rgba(238,246,252,.94));box-shadow:0 1px 5px rgba(96,124,112,.06);content-visibility:auto;contain-intrinsic-size:auto 150px}
 .item:last-child{margin-bottom:4px}
 .item .info{flex:1 1 150px;min-width:0}
 .item .name{font-weight:700;font-size:16px;word-break:break-word}
@@ -106,21 +106,20 @@ background:linear-gradient(135deg,rgba(255,253,244,.96),rgba(243,250,243,.92) 55
 .item .desc{font-size:14px;color:#44546e;white-space:pre-wrap;word-break:break-word;margin-top:3px;line-height:1.55}
 .item .photobox{flex:0 0 128px;width:128px;aspect-ratio:1/1;margin:0;line-height:0;border-radius:16px;overflow:hidden;background:linear-gradient(150deg,#fdf8e7,#eef6ec 60%,#e9f2fa)}
 .item .photo{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
-.editcard{border:1px solid #d3e0ee;border-radius:17px;padding:13px;margin:10px 0;background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(246,250,246,.88))}
+.editcard{content-visibility:auto;contain-intrinsic-size:auto 230px;border:1px solid #d3e0ee;border-radius:17px;padding:13px;margin:10px 0;background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(246,250,246,.88))}
 .editcard textarea{min-height:56px}
-.editcard .thumb{display:block;width:120px;aspect-ratio:4/3;object-fit:cover;object-position:center;border-radius:14px;background:linear-gradient(150deg,#fdf8e7,#eef6ec);box-shadow:0 3px 10px rgba(96,124,112,.12)}
+.editcard .thumb{display:block;width:120px;aspect-ratio:4/3;object-fit:cover;object-position:center;border-radius:14px;background:linear-gradient(150deg,#fdf8e7,#eef6ec);box-shadow:none}
 .item .price{color:#276749;font-size:19px;font-weight:800;white-space:nowrap;letter-spacing:.02em}
 .wall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px;align-items:stretch}
-.wall figure{margin:0;line-height:0;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:linear-gradient(150deg,#fdf8e7,#eef6ec 60%,#e9f2fa);box-shadow:0 5px 18px rgba(96,124,112,.14)}
-.wall img{display:block;width:100%;height:100%;object-fit:cover;object-position:center;cursor:zoom-in;transition:transform .18s ease}
-.wall img:hover{transform:scale(1.03)}
+.wall figure{margin:0;line-height:0;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:linear-gradient(150deg,#fdf8e7,#eef6ec 60%,#e9f2fa);box-shadow:0 1px 5px rgba(96,124,112,.08)}
+.wall img{display:block;width:100%;height:100%;object-fit:cover;object-position:center;cursor:zoom-in}
 .wall.n1{width:min(420px,100%);margin-inline:auto;grid-template-columns:minmax(0,1fr)}
 .wall.n1 figure{aspect-ratio:16/10}
 .wall.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .wall.n4{grid-template-columns:repeat(2,minmax(0,1fr))}
 #groupPhotoEditor{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,220px));gap:12px;align-items:start;justify-content:center}
 .gphoto{display:flex;flex-direction:column;gap:6px;margin:0}
-.gphoto img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;object-position:center;border-radius:16px;background:linear-gradient(150deg,#fdf8e7,#eef6ec);box-shadow:0 4px 14px rgba(96,124,112,.13)}
+.gphoto img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;object-position:center;border-radius:16px;background:linear-gradient(150deg,#fdf8e7,#eef6ec);box-shadow:none}
 .gphoto .row{gap:4px}.gphoto button{padding:2px 8px;font-size:13px}
 #lightbox{position:fixed;inset:0;background:rgba(20,28,48,.88);z-index:2000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px}
 #lightbox img{max-width:min(92vw,720px);max-height:82dvh;object-fit:contain;border-radius:12px;background:linear-gradient(150deg,#fdf8e7,#eef6ec 60%,#e9f2fa)}
@@ -130,7 +129,7 @@ background:linear-gradient(135deg,rgba(255,253,244,.96),rgba(243,250,243,.92) 55
 .stepper input{width:58px;text-align:center;font-size:17px;padding:8px 2px}
 .subtotal{width:76px;text-align:right;font-weight:700;color:#2e6b34}
 .item.flash{background:#fff8e1;border-radius:12px;transition:background .3s}
-.totalbar{position:sticky;bottom:10px;background:rgba(255,255,252,.97);border:1px solid #b7cbdf;border-radius:18px;box-shadow:0 8px 24px rgba(84,110,150,.16);
+.totalbar{position:sticky;bottom:10px;background:rgba(255,255,252,.97);border:1px solid #b7cbdf;border-radius:18px;box-shadow:0 2px 10px rgba(84,110,150,.12);
 padding:13px 15px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .totalbar .amt{font-size:22px;font-weight:800;color:#2b2f6b;flex:1}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -150,14 +149,14 @@ td.num,th.num{text-align:right;white-space:nowrap}
 #qrBox img,#qrBox canvas{border:8px solid #fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .hidden{display:none!important}
 #doneOverlay{position:fixed;inset:0;background:rgba(38,50,77,.55);z-index:1100;display:flex;align-items:center;justify-content:center;padding:16px}
-#doneBox{background:#fff;border-radius:18px;padding:24px;width:min(440px,100%);box-shadow:0 6px 20px rgba(0,0,0,.2);text-align:center;max-height:92dvh;overflow:auto}
+#doneBox{background:#fff;border-radius:18px;padding:24px;width:min(440px,100%);box-shadow:0 3px 12px rgba(0,0,0,.16);text-align:center;max-height:92dvh;overflow:auto}
 #doneBox .big{font-size:52px;line-height:1;color:#2e8b57}
 #doneBox h2{font-size:24px;margin:8px 0}
 #doneDetail{text-align:left;background:#f2f8f2;border:1px solid #bfe0c4;border-radius:12px;padding:12px 14px;line-height:1.7;margin:12px 0}
 #combinedBox{background:#f4f8fc;border:1px solid #c9d9ec;border-radius:12px;padding:10px 14px;margin:12px 0;line-height:1.7}
 #combinedBox .grand{font-size:20px;font-weight:800;color:#2b2f6b}
 #pwOverlay{position:fixed;inset:0;background:rgba(38,50,77,.5);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
-#pwBox{background:#fff;border-radius:18px;padding:22px;width:min(380px,100%);box-shadow:0 6px 20px rgba(0,0,0,.2)}
+#pwBox{background:#fff;border-radius:18px;padding:22px;width:min(380px,100%);box-shadow:0 3px 12px rgba(0,0,0,.16)}
 #pwBox h2{margin-bottom:6px}
 #pwBox input{width:100%;font-size:17px}
 #pwMsg{min-height:20px;margin:8px 0}
@@ -462,19 +461,22 @@ function normGroup(g,id){ g=g&&typeof g==="object"?g:{};
         img:String(it.img||it.photo||it.image||"")};}),
     orders:(g.orders&&typeof g.orders==="object")?g.orders:{},
     createdAt:g.createdAt||0,updatedAt:g.updatedAt||0}; }
+function slimGroup(g){g.photos=[];g.items.forEach(it=>{it.img="";});return g;}
 function setSave(state,text){const c=$("saveCapsule");c.textContent=text;
   c.className=state==="bad"?"bad":state==="busy"?"busy":"";c.id="saveCapsule";}
 function savedTimeText(ts){if(!ts)return "";const d=new Date(ts),n=new Date();
   const hm=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
   return " "+(d.toDateString()===n.toDateString()?hm:(d.getMonth()+1)+"/"+d.getDate()+" "+hm);}
+function imgFingerprint(src){src=String(src||"");
+  return src.length+":"+src.slice(0,48)+":"+src.slice(-48);}
 function editorSnapshot(){
   if(!group||editorGid!==gid&&!$("itemEditor").querySelector(".editcard"))return "";
   const rows=[...$("itemEditor").querySelectorAll(".editcard")].map(r=>({
     id:r.dataset.id,name:r.querySelector(".nm").value,spec:r.querySelector(".sp").value,
     price:r.querySelector(".price").value,limit:r.querySelector(".limit").value,desc:r.querySelector(".desc").value,
-    img:itemImgs[r.dataset.id]||""}));
+    img:imgFingerprint(itemImgs[r.dataset.id])}));
   return JSON.stringify({title:$("fTitle").value,deadline:$("fDeadline").value,note:$("fNote").value,
-    items:rows,photos:groupPhotos});
+    items:rows,photos:groupPhotos.map(imgFingerprint)});
 }
 function groupSettingsDirty(){return !!group&&editorGid===gid&&editorSnapshot()!==editorBaseline;}
 function setGroupSaveStatus(kind,text){const el=$("groupSaveStatus");if(!el)return;
@@ -530,12 +532,21 @@ async function loadAll(){
       // 其餘團購（合併金額／查詢用）背景載入，不擋第一畫面
       const rest=ids.filter(id=>id!==gid);
       if(rest.length){
-        const loadRest=()=>Promise.all(rest.map(id=>dbGet("groups/"+id)
-          .then(g=>{if(!allGroups[id])allGroups[id]=normGroup(g,id);})
-          .catch(()=>{if(!allGroups[id])allGroups[id]=normGroup({},id);})))
-          .then(()=>{renderCombined();renderQuery();if(teacher)renderSummary();});
-        if(window.requestIdleCallback)requestIdleCallback(loadRest,{timeout:2500});
-        else setTimeout(loadRest,300);
+        // 背景團購延遲＋逐團載入（照片不留，合併金額／查詢用不到），不跟第一畫面搶網路與解碼
+        const loadRest=async()=>{
+          for(const id of rest){
+            if(allGroups[id])continue;
+            try{allGroups[id]=slimGroup(normGroup(await dbGet("groups/"+id),id));}
+            catch(e){if(!allGroups[id])allGroups[id]=normGroup({},id);}
+            renderCombined();
+            await new Promise(r=>setTimeout(r,60));
+          }
+          renderQuery();
+          if(teacher&&activeView==="admin")renderSummary();
+        };
+        const start=()=>{if(window.requestIdleCallback)requestIdleCallback(loadRest,{timeout:4000});
+          else loadRest();};
+        setTimeout(start,1200);
       }
     }
     setSave("ok","✓ 已載入 "+nowT());
@@ -617,9 +628,9 @@ function render(){
   const wall=$("photoWall");wall.innerHTML="";
   const pn=group?group.photos.length:0;wall.className="wall"+(pn===1?" n1":pn===2?" n2":pn===3?" n3":pn===4?" n4":pn>4?" nmany":"");
   if(group)group.photos.forEach((src,i)=>{const fig=document.createElement("figure");const im=document.createElement("img");
-    im.loading=i?"lazy":"eager";im.decoding="async";
+    im.loading=i?"lazy":"eager";im.decoding="async";if(i)im.fetchPriority="low";
     im.src=src;im.alt="團購照片"+(i+1);im.onclick=()=>openLight(i);fig.appendChild(im);wall.appendChild(fig);});
-  renderItems();renderTeacher();renderCombined();renderQuery();applyView();
+  renderItems();renderCombined();renderTeacher();renderQuery();applyView(); // renderTeacher 在填單分頁只做輕量狀態同步
 }
 function itemOrderedQty(g,itemId,excludeDept,excludeName){
   let total=0,own=0;
@@ -641,9 +652,9 @@ function limitViolations(g,qty,dept,name){
   return g.items.map(it=>{const info=itemLimitInfo(g,it,dept,name);const req=Math.max(0,parseInt((qty||{})[it.id])||0);
     return{it,info,req};}).filter(x=>x.info.limit>0&&x.req>x.info.maxForMe);
 }
-function stockText(it,selected){
-  const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
-  const info=itemLimitInfo(group,it,dept,name);
+function stockText(it,selected,info){
+  if(!info){const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
+    info=itemLimitInfo(group,it,dept,name);}
   if(!info.limit)return"";
   const after=Math.max(0,info.limit-info.others-Math.max(0,selected||0));
   if(info.soldOut)return"⛔ 已售完（限量 "+info.limit+"，已訂 "+info.ordered+"）";
@@ -653,10 +664,18 @@ function stockText(it,selected){
 function renderItems(){
   const box=$("itemList");box.innerHTML="";
   if(!group){box.innerHTML='<p class="muted">目前沒有可填的團購。</p>';$("myTotal").textContent="$0";return;}
+  // 已訂數量一次掃完訂單算好，不讓每個品項各掃一遍全部訂單
+  const dept0=$("deptIn").value.trim(),name0=$("nameIn").value.trim();
+  const orderedBy={},ownBy={};
+  Object.keys(group.orders||{}).forEach(key=>{const o=group.orders[key]||{};
+    const own=dept0&&name0&&(o.dept||"")===dept0&&(o.name||"")===name0;
+    Object.keys(o.qty||{}).forEach(id=>{const q=Math.max(0,parseInt(o.qty[id])||0);
+      orderedBy[id]=(orderedBy[id]||0)+q;if(own)ownBy[id]=(ownBy[id]||0)+q;});});
+  const frag=document.createDocumentFragment();
   group.items.forEach(it=>{
     const q=myQty[it.id]||0;
     const div=document.createElement("div");div.className="item";div.id="item-"+it.id;
-    div.innerHTML=(it.img?'<figure class="photobox"><img class="photo" alt="" loading="lazy" decoding="async" src="'+esc(it.img)+'"></figure>':"")+
+    div.innerHTML=(it.img?'<figure class="photobox"><img class="photo" alt="" loading="lazy" decoding="async" fetchpriority="low" src="'+esc(it.img)+'"></figure>':"")+
       '<div class="info"><div class="name">'+esc(it.name)+'</div>'+
       (it.spec?'<div class="spec">'+esc(it.spec)+"</div>":"")+
       (it.desc?'<div class="desc">'+esc(it.desc)+"</div>":"")+
@@ -667,10 +686,14 @@ function renderItems(){
       '<button data-act="+" aria-label="增加">＋</button></div>'+
       '<div class="subtotal">'+money(q*it.price)+"</div>";
     const input=div.querySelector("input");
-    const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
-    const info=itemLimitInfo(group,it,dept,name);
+    const limit0=Math.max(0,parseInt(it.limit)||0);
+    const ordered0=orderedBy[it.id]||0,own0=ownBy[it.id]||0,others0=ordered0-own0;
+    const info=limit0?{limit:limit0,ordered:ordered0,own:own0,others:others0,
+      remaining:Math.max(0,limit0-ordered0),maxForMe:Math.max(0,limit0-others0),
+      soldOut:Math.max(0,limit0-others0)<=0}
+      :{limit:0,ordered:0,own:0,others:0,remaining:Infinity,maxForMe:999,soldOut:false};
     const stockEl=div.querySelector(".stock");
-    const paintStock=v=>{if(!stockEl)return;stockEl.textContent=stockText(it,v);
+    const paintStock=v=>{if(!stockEl)return;stockEl.textContent=stockText(it,v,info);
       const after=info.limit?Math.max(0,info.limit-info.others-v):Infinity;
       stockEl.className="stock"+(info.soldOut?" out":after<=2?" low":"");};
     paintStock(q);
@@ -690,8 +713,9 @@ function renderItems(){
     div.querySelectorAll("button").forEach(b=>b.onclick=()=>{if(!submitting)set((myQty[it.id]||0)+(b.dataset.act==="+"?1:-1));});
     input.addEventListener("input",()=>{input.dataset.typed="1";});
     input.onchange=()=>set(input.value);
-    box.appendChild(div);
+    frag.appendChild(div);
   });
+  box.appendChild(frag);
   updateTotal();
   $("submitBtn").disabled=isClosed();
   $("submitBtn").textContent=isClosed()?"已截止":"送出訂單";
@@ -865,6 +889,7 @@ $("queryToggleBtn").onclick=()=>{
 };
 function renderQuery(){
   const card=$("queryCard");if(!card)return;
+  if($("queryCollapse").classList.contains("hidden"))return; // 收合時不建查詢表，展開再渲染
   const open=queryOpen||teacher;
   $("queryBody").classList.toggle("hidden",!open);
   $("queryBtnRow").classList.toggle("hidden",!open);
@@ -890,7 +915,7 @@ $("queryBtn").onclick=renderQuery;
 $("queryAllBtn").onclick=()=>{$("qDept").value="";$("qName").value="";renderQuery();};
 let _queryTimer=0;
 ["qDept","qName"].forEach(id=>$(id).addEventListener("input",()=>{
-  clearTimeout(_queryTimer);_queryTimer=setTimeout(renderQuery,180);}));
+  clearTimeout(_queryTimer);_queryTimer=setTimeout(renderQuery,250);}));
 $("queryOpenToggle").onchange=async e=>{
   const val=e.target.checked;queryOpen=val;renderQuery();
   if(MOCK){setSave("ok","✓ 已儲存 "+nowT());return;}
@@ -1102,7 +1127,7 @@ async function ensureAllGroupsLoaded(){
   if(MOCK)return false;
   try{
     const fetched=await Promise.all(missing.map(id=>dbGet("groups/"+id)));
-    missing.forEach((id,i)=>{allGroups[id]=normGroup(fetched[i],id);});
+    missing.forEach((id,i)=>{allGroups[id]=slimGroup(normGroup(fetched[i],id));});
     return true;
   }catch(e){return false;}
 }
@@ -1189,7 +1214,7 @@ function itemRow(it){
     '<button class="small rmPhoto" type="button">移除照片</button>'+
     '<span class="muted photoMsg"></span></div>';
   const thumbBox=div.querySelector(".thumbBox"),msg=div.querySelector(".photoMsg");
-  const showThumb=()=>{thumbBox.innerHTML=itemImgs[it.id]?'<img class="thumb" alt="" loading="lazy" decoding="async" src="'+esc(itemImgs[it.id])+'">':"";};
+  const showThumb=()=>{thumbBox.innerHTML=itemImgs[it.id]?'<img class="thumb" alt="" loading="lazy" decoding="async" fetchpriority="low" src="'+esc(itemImgs[it.id])+'">':"";};
   showThumb();
   div.querySelector(".del").onclick=()=>{delete itemImgs[it.id];div.remove();markGroupDirty();};
   div.querySelector(".rmPhoto").onclick=()=>{delete itemImgs[it.id];showThumb();msg.textContent="已移除照片，儲存後生效。";markGroupDirty();};
@@ -1220,7 +1245,7 @@ function renderGroupPhotoEditor(){
   if(!groupPhotos.length){box.innerHTML='<p class="muted">尚未上傳團購照片。</p>';return;}
   groupPhotos.forEach((src,i)=>{
     const d=document.createElement("span");d.className="gphoto";
-    d.innerHTML='<img alt="" loading="lazy" decoding="async" src="'+esc(src)+'"><span class="row">'+
+    d.innerHTML='<img alt="" loading="lazy" decoding="async" fetchpriority="low" src="'+esc(src)+'"><span class="row">'+
       '<button type="button" data-a="left">←</button><button type="button" data-a="right">→</button>'+
       '<button type="button" data-a="del">刪除</button></span>';
     d.querySelectorAll("button").forEach(b=>b.onclick=()=>{
@@ -1251,6 +1276,7 @@ function renderTeacher(){
   ["toggleClosedBtn","clearOrdersBtn","delGroupBtn","saveGroupBtn","csvBtn","refreshBtn","copyGroupBtn","saveTitleBtn"].forEach(id=>{$(id).disabled=noGroup;});
   $("fTitle").disabled=noGroup;if(noGroup)$("fTitle").value="";
   if(group)$("clearOrdersBtn").disabled=!Object.keys(group.orders||{}).length;
+  if(activeView!=="admin")return; // 填單分頁不重建編輯器與彙總表，切到管理才渲染
   if(noGroup){setGroupSaveStatus("dirty","尚未建立團購");$("summaryBox").innerHTML="";
     $("itemEditor").innerHTML='<p class="muted">先按上方「＋ 新增團購」（或直接按下方「＋ 加品項」），就會出現品項卡，可填名稱、說明並加照片。</p>';
     return;}
@@ -1854,6 +1880,7 @@ function selftest(){
     $("printArea").textContent.indexOf("便當")>-1&&$("printArea").textContent.indexOf("紀念冊")>-1&&
     $("printArea").textContent.indexOf("全部團購總計")>-1&&
     $("printArea").querySelectorAll("tbody tr").length===7);
+  if($("queryCollapse").classList.contains("hidden"))$("queryToggleBtn").click();
   t("query hidden by default toggle on",queryHidden===true&&$("queryHideToggle").checked===true);
   $("qDept").value="";$("qName").value="";renderQuery();
   t("query masked by default",$("queryBox").textContent.indexOf("•••")>-1&&
@@ -1976,6 +2003,16 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
   $("doneCloseBtn").click();
   t("submit button restored after submit",!submitting&&!$("submitBtn").disabled&&
     $("submitBtn").textContent==="送出訂單"&&!$("deptIn").disabled);
+  // perf: collapsed query builds nothing; order view render skips admin summary; lazy images; no fixed bg
+  if(!$("queryCollapse").classList.contains("hidden"))$("queryToggleBtn").click();
+  $("queryBox").innerHTML="PERF_MARKER";renderQuery();
+  t("collapsed query does not render table",$("queryBox").innerHTML==="PERF_MARKER");
+  $("queryBox").innerHTML="";
+  setView("order");$("summaryBox").innerHTML="PERF_SUMMARY";render();
+  t("order render skips admin summary rebuild",$("summaryBox").innerHTML==="PERF_SUMMARY");
+  t("item images lazy low priority",Array.from($("itemList").querySelectorAll("img.photo"))
+    .every(im=>im.loading==="lazy"&&im.decoding==="async"));
+  t("no fixed background repaint",getComputedStyle(document.body).backgroundAttachment!=="fixed");
   const box=$("selftestOut");box.classList.remove("hidden");
   box.innerHTML="<h2>Selftest: "+pass+" pass / "+fail+" fail</h2><pre>"+esc(out.join("\n"))+"</pre>";
   document.title="SELFTEST "+pass+"/"+(pass+fail);
