@@ -251,7 +251,6 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <div class="row">
     <div><label for="deptIn">處室</label><input id="deptIn" style="width:140px" placeholder="例：教務處"></div>
     <div style="flex:1;min-width:150px"><label for="nameIn">姓名</label><input id="nameIn" style="width:100%" placeholder="姓名"></div>
-    <button id="loadMineBtn" style="margin-top:22px">讀取我的訂單</button>
   </div>
   <p id="mineMsg" class="muted"></p>
   <div id="photoWall" class="wall"></div>
@@ -275,13 +274,20 @@ td.num,th.num{text-align:right;white-space:nowrap}
     </label>
   </div>
   <p class="muted" style="margin:6px 0 0">預設隱藏處室、姓名、訂購內容與金額，保護隱私；查自己時可關閉「隱藏內容」顯示。</p>
+  <p style="margin:10px 0 0;font-weight:700">✏️ 這裡也可以修改訂單：填處室和姓名，按「讀取我的訂單來修改」，數量會填回上方填單區，改完按送出就會覆蓋舊訂單。</p>
+  <div class="row">
+    <div><label for="qDept">處室</label><input id="qDept" style="width:140px" placeholder="例：教務處"></div>
+    <div style="flex:1;min-width:150px"><label for="qName">姓名</label><input id="qName" style="width:100%" placeholder="輸入姓名查自己，或留空看全部"></div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <span id="queryBtnRow" class="row" style="margin:0">
+      <button id="queryBtn" class="primary">查詢</button>
+      <button id="queryAllBtn">看全部</button>
+    </span>
+    <button id="loadMineBtn" style="font-weight:700">讀取我的訂單來修改</button>
+  </div>
+  <p id="queryLoadMsg" class="muted" aria-live="polite"></p>
   <div id="queryBody">
-    <div class="row">
-      <div><label for="qDept">處室</label><input id="qDept" style="width:140px" placeholder="例：教務處"></div>
-      <div style="flex:1;min-width:150px"><label for="qName">姓名</label><input id="qName" style="width:100%" placeholder="輸入姓名查自己，或留空看全部"></div>
-      <button id="queryBtn" class="primary" style="margin-top:22px">查詢</button>
-      <button id="queryAllBtn" style="margin-top:22px">看全部</button>
-    </div>
     <div id="queryBox" style="margin-top:10px"></div>
   </div>
   <p id="queryClosed" class="muted hidden">管理者目前未開放查詢訂單。</p>
@@ -623,9 +629,9 @@ function loadMineIntoDrafts(announce){
   // 本團數量立刻填回品項並更新小計，不靠呼叫端記得同步
   if(foundCurrent&&!dirtyDrafts[gid])myQty=Object.assign({},drafts[gid]||{});
   if(announce){
-    if(foundCurrent)$("mineMsg").innerHTML='<span class="ok">✓ 本團訂單已填回下方數量（小計 '+money(myAmount())+'），改完按送出即可覆蓋。</span>';
-    else if(found)$("mineMsg").innerHTML='<span class="ok">本團你還沒訂；你在其他 '+found+' 個團購有訂單，合併金額在下方固定列，點上方團購名稱可切換查看。</span>';
-    else $("mineMsg").innerHTML='<span class="muted">你還沒填過，選好數量按送出。</span>';
+    if(foundCurrent)$("mineMsg").innerHTML='<span class="ok">✓ 本團訂單已填回上方填單區數量（小計 '+money(myAmount())+'），改完按送出即可覆蓋舊訂單。</span>';
+    else if(found)$("mineMsg").innerHTML='<span class="ok">本團你還沒訂；你在其他 '+found+' 個團購有訂單，合併金額在填單區固定列，點上方團購名稱可切換查看修改。</span>';
+    else $("mineMsg").innerHTML='<span class="muted">你還沒填過，在填單區選好數量按送出。</span>';
   }
   return true;
 }
@@ -694,6 +700,21 @@ function closeOrderSuccess(){
   $("doneOverlay").classList.add("hidden");
   scrollToGroupSwitch(true);
 }
+function scrollToOrderForm(){
+  const card=$("studentCard");if(!card)return;
+  cancelSwitchScroll();
+  const jump=()=>{
+    const top=Math.max(0,card.getBoundingClientRect().top+window.scrollY-10);
+    try{window.scrollTo({top,left:0,behavior:"instant"});}
+    catch(e){window.scrollTo(0,top);}
+  };
+  jump();
+  // 版面還會變（鍵盤收合、照片載入），短時間內重複定位確保停在填單區；
+  // 使用者自己觸控捲動會取消（共用 _switchScrollTimers 的取消邏輯）
+  [0,60,180,400,800].forEach(ms=>{
+    _switchScrollTimers.push(setTimeout(jump,ms));
+  });
+}
 $("doneCloseBtn").onclick=closeOrderSuccess;
 $("doneOverlay").addEventListener("click",e=>{if(e.target===$("doneOverlay"))closeOrderSuccess();});
 document.addEventListener("keydown",e=>{
@@ -717,6 +738,7 @@ function renderQuery(){
   const card=$("queryCard");if(!card)return;
   const open=queryOpen||teacher;
   $("queryBody").classList.toggle("hidden",!open);
+  $("queryBtnRow").classList.toggle("hidden",!open);
   $("queryClosed").classList.toggle("hidden",open);
   if(!open){$("queryBox").innerHTML="";return;}
   if(group&&gid)allGroups[gid]=group;
@@ -764,11 +786,22 @@ function readIdentity(){
   return{dept,name,key:orderKey(dept,name)};
 }
 $("loadMineBtn").onclick=()=>{
-  if(!group)return;const v=readIdentity();
-  if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
+  if(!group)return;
+  // 查詢區填的處室姓名優先，帶回填單區；沒填就用填單區已填的
+  const qd=$("qDept").value.trim(),qn=$("qName").value.trim();
+  if(qd||qn){$("deptIn").value=qd;$("nameIn").value=qn;}
+  const v=readIdentity();
+  if(v.err){
+    $("queryLoadMsg").innerHTML='<span class="warn">請先填處室和姓名，才能讀取訂單來修改。</span>';
+    ($("qDept").value.trim()?$("qName"):$("qDept")).focus({preventScroll:true});
+    return;
+  }
+  $("queryLoadMsg").innerHTML="";
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   dirtyDrafts={};loadMineIntoDrafts(true);
   myQty=Object.assign({},drafts[gid]||{});
   renderItems();renderCombined();
+  scrollToOrderForm();
 };
 function queueKey(){return "groupBuyQueue";}
 function flushQueue(){
@@ -1408,6 +1441,19 @@ function selftest(){
   t("background render keeps loaded draft for combined",drafts[gid].a===1&&combinedTotal()===550);
   $("loadMineBtn").click();
   t("load mine refills current qty and subtotal",myQty.a===1&&myQty.b===2&&$("myTotal").textContent==="$150"&&$("mineMsg").textContent.indexOf("本團訂單已填回")>-1);
+  t("load mine merged into query card with modify hint",
+    $("queryCard").contains($("loadMineBtn"))&&!$("studentCard").contains($("loadMineBtn"))&&
+    $("loadMineBtn").textContent.indexOf("讀取我的訂單來修改")>-1&&
+    $("queryCard").textContent.indexOf("這裡也可以修改訂單")>-1);
+  window.scrollTo(0,document.body.scrollHeight);
+  $("qDept").value="教務處";$("qName").value="王小明";
+  $("deptIn").value="";$("nameIn").value="";myQty={};dirtyDrafts={};
+  $("loadMineBtn").click();
+  t("query load copies identity refills and scrolls to form",
+    $("deptIn").value==="教務處"&&$("nameIn").value==="王小明"&&
+    myQty.a===1&&myQty.b===2&&$("myTotal").textContent==="$150"&&
+    Math.abs($("studentCard").getBoundingClientRect().top-10)<2);
+  $("qDept").value="";$("qName").value="";
   const merged=computeMergedSummary(allGroups);
   const wang=merged.people.find(p=>p.name==="王小明");
   t("merged summary person total",!!wang&&wang.total===550&&wang.status==="部分繳費");
@@ -1451,7 +1497,9 @@ function selftest(){
   $("queryAllBtn").click();
   t("query browse all",$("queryBox").textContent.indexOf("王小明")>-1&&$("queryBox").textContent.indexOf("陳小華")>-1);
   queryOpen=false;teacher=false;renderQuery();
-  t("query closed by admin",$("queryBody").classList.contains("hidden")&&!$("queryClosed").classList.contains("hidden"));
+  t("query closed by admin, load-to-modify still available",
+    $("queryBody").classList.contains("hidden")&&$("queryBtnRow").classList.contains("hidden")&&
+    !$("queryClosed").classList.contains("hidden")&&!$("queryBody").contains($("loadMineBtn")));
   queryOpen=true;teacher=true;renderTeacher();
   queryHidden=true;$("queryHideToggle").checked=true;renderQuery();
   renderItems();
