@@ -58,8 +58,16 @@ label{font-size:13px;color:#5a6a86;display:block;margin:10px 0 4px}
 .backupImport{display:block;margin:0;padding:10px 12px;border:1px dashed #aebfd2;border-radius:14px;background:rgba(255,255,255,.75);font-size:14px;font-weight:700;color:#2c3650}
 .backupImport input{display:block;margin-top:6px;max-width:100%}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.caps{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;overflow-y:hidden;min-width:0;padding:4px 2px;scrollbar-width:thin;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-.cap{flex:0 0 auto;height:36px;padding:0 17px;border-radius:999px;border:1px solid #b7cbdf;background:rgba(255,255,255,.92);font-size:14px;color:#2c3650;white-space:nowrap}
+/* 填單分頁：團購切換直列換行，全部看得到、不用橫滑 */
+.caps{display:flex;flex-wrap:wrap;gap:8px;overflow:visible;min-width:0;padding:4px 2px}
+/* 管理分頁：橫向一列捲動，省高度 */
+.caps.horizontal{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+#groupSwitchRow{align-items:flex-start}
+#groupSwitchRow>strong{padding-top:11px}
+#groupSwitchRow.horizontal{align-items:center}
+#groupSwitchRow.horizontal>strong{padding-top:0}
+.cap{flex:0 1 auto;max-width:100%;height:auto;min-height:36px;padding:6px 17px;border-radius:999px;border:1px solid #b7cbdf;background:rgba(255,255,255,.92);font-size:14px;line-height:1.35;color:#2c3650;white-space:normal;overflow-wrap:anywhere;text-align:center}
+.caps.horizontal .cap{flex:0 0 auto;height:36px;padding:0 17px;white-space:nowrap}
 .cap.on{background:linear-gradient(120deg,#4d72a8,#6d5fa8);color:#fff;border-color:#4d72a8;font-weight:700;box-shadow:0 4px 12px rgba(77,114,168,.25)}
 #multiHint{margin-top:8px;padding:10px 14px;border-radius:12px;background:linear-gradient(120deg,#fff6da,#eaf4ff);border:1.5px solid #e8b84b;color:#5a4a12;font-size:15px;font-weight:700;line-height:1.6}
 #groupSwitchCard{scroll-margin-top:10px}
@@ -173,9 +181,11 @@ td.num,th.num{text-align:right;white-space:nowrap}
  .wrap{padding:14px 10px 52px}
  .card{padding:16px 14px;border-radius:19px}
  button{height:36px;font-size:13.5px;padding:0 14px}
- /* 團購切換橫向一列捲動，不換行佔高度 */
- .caps{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;min-width:0}
- .cap{height:36px;min-height:36px;padding:0 14px;white-space:nowrap;text-align:center}
+ /* 填單團購切換直列換行；管理分頁才橫向一列捲動 */
+ .caps{flex-wrap:wrap;overflow:visible;min-width:0}
+ .caps.horizontal{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden}
+ .cap{min-height:36px;padding:6px 14px;text-align:center}
+ .caps.horizontal .cap{height:36px;padding:0 14px;white-space:nowrap}
  /* 手機產品兩欄直向網格：一頁往下捲看全部，不橫滑 */
  #itemList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px;align-items:stretch}
  .item{flex-direction:column;align-items:stretch;gap:8px;padding:12px;margin:0;min-width:0;contain-intrinsic-size:auto 300px}
@@ -213,7 +223,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 
 <div class="card" id="groupSwitchCard">
   <div id="orderSuccessBanner" class="hidden" aria-live="polite" tabindex="-1"></div>
-  <div class="row" style="flex-wrap:nowrap"><strong style="flex:0 0 auto">團購：</strong><div class="caps" id="groupCaps" style="flex:1;min-width:0"></div></div>
+  <div class="row" id="groupSwitchRow" style="flex-wrap:nowrap"><strong style="flex:0 0 auto">團購：</strong><div class="caps" id="groupCaps" style="flex:1;min-width:0"></div></div>
   <div id="multiHint" class="hidden">📣 本頁有多個團購，請點上方名稱逐一切換填單，金額會合併計算。</div>
   <div id="groupHead" style="margin-top:8px"></div>
 </div>
@@ -545,6 +555,12 @@ function isClosed(){ if(!group)return true; if(group.closed)return true;
   if(group.deadline&&Date.now()>new Date(group.deadline).getTime())return true; return false; }
 
 /* ---------- render ---------- */
+function centerOnCap(caps){ // 管理橫向列：選中團購不在可視範圍才捲入，不亂捲切到字
+  const on=caps&&caps.querySelector(".cap.on");if(!on)return;
+  const left=on.getBoundingClientRect().left-caps.getBoundingClientRect().left+caps.scrollLeft;
+  if(left<caps.scrollLeft||left+on.offsetWidth>caps.scrollLeft+caps.clientWidth)
+    caps.scrollLeft=Math.max(0,left-(caps.clientWidth-on.offsetWidth)/2);
+}
 function applyView(){
   const admin=teacher&&activeView==="admin";
   $("teacherBtn").classList.toggle("hidden",teacher); // 已登入有管理分頁，不再重複顯示管理者模式按鈕
@@ -556,6 +572,12 @@ function applyView(){
   $("teacherCard").classList.toggle("hidden",!admin);
   $("studentCard").classList.toggle("hidden",admin);
   $("queryCard").classList.toggle("hidden",admin);
+  // 填單分頁團購切換直列換行；管理分頁橫向一列捲動省高度
+  const caps=$("groupCaps"),switchRow=$("groupSwitchRow");
+  if(caps)caps.classList.toggle("horizontal",admin);
+  if(switchRow)switchRow.classList.toggle("horizontal",admin);
+  if(admin&&caps)centerOnCap(caps);
+  else if(caps)caps.scrollLeft=0;
 }
 function setView(view){
   activeView=(teacher&&view==="admin")?"admin":"order";
@@ -573,9 +595,7 @@ function renderCaps(){
   ids.forEach(id=>{const b=document.createElement("button");b.className="cap"+(id===gid?" on":"");
     b.innerHTML=esc(index[id].title||"未命名")+(index[id].closed?"（已截止）":"");
     b.onclick=()=>loadGroup(id);caps.appendChild(b);});
-  const on=caps.querySelector(".cap.on");
-  if(on&&(on.offsetLeft<caps.scrollLeft||on.offsetLeft+on.offsetWidth>caps.scrollLeft+caps.clientWidth))
-    caps.scrollLeft=Math.max(0,on.offsetLeft-(caps.clientWidth-on.offsetWidth)/2);
+  if(caps.classList.contains("horizontal"))centerOnCap(caps);
 }
 function render(){
   renderCaps();
@@ -1650,6 +1670,8 @@ function selftest(){
   $("nameIn").value="";
   t("identity empty blocked",!!readIdentity().err);
   myQty={a:2,b:1};t("my amount",myAmount()===210);
+  t("order caps wrap vertical not horizontal",!$("groupCaps").classList.contains("horizontal")&&
+    getComputedStyle($("groupCaps")).flexWrap==="wrap"&&getComputedStyle($("groupCaps")).overflowX==="visible");
   t("unlogged only order view no tabs",!teacher&&$("modeTabs").classList.contains("hidden")&&
     !$("studentCard").classList.contains("hidden")&&!$("queryCard").classList.contains("hidden")&&
     $("teacherCard").classList.contains("hidden"));
@@ -1659,7 +1681,11 @@ function selftest(){
     !$("modeTabs").classList.contains("hidden")&&$("adminTabBtn").classList.contains("on")&&
     !$("teacherCard").classList.contains("hidden")&&
     $("studentCard").classList.contains("hidden")&&$("queryCard").classList.contains("hidden"));
+  t("admin caps horizontal one row",$("groupCaps").classList.contains("horizontal")&&
+    getComputedStyle($("groupCaps")).flexWrap==="nowrap"&&getComputedStyle($("groupCaps")).overflowX==="auto");
   $("orderTabBtn").click();
+  t("order tab caps back to wrap",!$("groupCaps").classList.contains("horizontal")&&
+    getComputedStyle($("groupCaps")).flexWrap==="wrap");
   t("order tab shows form+query hides admin",activeView==="order"&&$("orderTabBtn").classList.contains("on")&&
     $("teacherCard").classList.contains("hidden")&&
     !$("studentCard").classList.contains("hidden")&&!$("queryCard").classList.contains("hidden"));
