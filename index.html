@@ -342,7 +342,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 <section id="studentCard" class="card">
   <h2>填單</h2>
   <div class="row">
-    <div><label for="deptIn">處室</label><input id="deptIn" style="width:140px" placeholder="例：教務處"></div>
+    <div><label for="deptIn">處室（可不填）</label><input id="deptIn" style="width:140px" placeholder="例：教務處"></div>
     <div style="flex:1;min-width:150px"><label for="nameIn">姓名</label><input id="nameIn" style="width:100%" placeholder="姓名"></div>
   </div>
   <p id="mineMsg" class="muted"></p>
@@ -370,9 +370,9 @@ td.num,th.num{text-align:right;white-space:nowrap}
     </label>
   </div>
   <p class="muted" style="margin:6px 0 0">內容預設隱藏，關閉「隱藏內容」可顯示。</p>
-  <p style="margin:8px 0 0;font-weight:700">✏️ 訂錯可在此修改：填處室姓名按「讀取我的訂單來修改」，改完送出覆蓋；數量 0 取消。</p>
+  <p style="margin:8px 0 0;font-weight:700">✏️ 訂錯可在此修改：填姓名（處室可不填）按「讀取我的訂單來修改」，改完送出覆蓋；數量 0 取消。</p>
   <div class="row">
-    <div><label for="qDept">處室</label><input id="qDept" style="width:140px" placeholder="例：教務處"></div>
+    <div><label for="qDept">處室（可不填）</label><input id="qDept" style="width:140px" placeholder="例：教務處"></div>
     <div style="flex:1;min-width:150px"><label for="qName">姓名</label><input id="qName" style="width:100%" placeholder="輸入姓名查自己，或留空看全部"></div>
   </div>
   <div class="row" style="margin-top:10px">
@@ -453,7 +453,7 @@ let dirtyDrafts={};    // gid -> true when buyer edited quantities
 let submittedCleared={}; // gid -> identity key; 送出後數量歸零，切換回來不自動回填，修改要按讀取
 let submittedTotalsClearedKey=""; // 送出後填單區合併金額歸零，避免同手機換人時看到上一位金額
 let loadedKey="";
-let identityComplete=false; // 處室＋姓名曾完整填寫；任一清空時重置填單畫面
+let identityComplete=false; // 姓名曾填寫（處室可空）；姓名清空時重置填單畫面
 let loadedForModify=false; // 按「讀取我的訂單來修改」後，送出成功要清空處室姓名（同手機換人不留上一位）
 let itemImgs={}; // itemId -> compressed dataURL (editor state)
 let groupPhotos=[]; // editor state: group-level photos
@@ -682,7 +682,7 @@ function itemOrderedQty(g,itemId,excludeDept,excludeName){
   let total=0,own=0;
   Object.keys((g&&g.orders)||{}).forEach(key=>{const o=g.orders[key]||{};
     const q=Math.max(0,parseInt((o.qty||{})[itemId])||0);total+=q;
-    if(excludeDept&&excludeName&&(o.dept||"")===excludeDept&&(o.name||"")===excludeName)own+=q;});
+    if(excludeName&&(o.dept||"")===(excludeDept||"")&&(o.name||"")===excludeName)own+=q;});
   return{total,own,others:total-own};
 }
 function itemLimitInfo(g,it,dept,name){
@@ -714,7 +714,7 @@ function renderItems(){
   const dept0=$("deptIn").value.trim(),name0=$("nameIn").value.trim();
   const orderedBy={},ownBy={};
   Object.keys(group.orders||{}).forEach(key=>{const o=group.orders[key]||{};
-    const own=dept0&&name0&&(o.dept||"")===dept0&&(o.name||"")===name0;
+    const own=name0&&(o.dept||"")===dept0&&(o.name||"")===name0;
     Object.keys(o.qty||{}).forEach(id=>{const q=Math.max(0,parseInt(o.qty[id])||0);
       orderedBy[id]=(orderedBy[id]||0)+q;if(own)ownBy[id]=(ownBy[id]||0)+q;});});
   const frag=document.createDocumentFragment();
@@ -777,7 +777,7 @@ function updateTotal(){$("myTotal").textContent=money(myAmount());scheduleCombin
 function orderAmount(g,qty){ if(!g)return 0;
   return g.items.reduce((s,it)=>s+((qty&&qty[it.id])||0)*it.price,0); }
 function identityKeyOrEmpty(){const d=$("deptIn").value.trim(),n=$("nameIn").value.trim();
-  return d&&n?orderKey(d,n):"";}
+  return n?orderKey(d,n):"";}
 function combinedRows(){
   if(group&&gid)allGroups[gid]=group;
   // 剛送出後填單區金額歸零；成功視窗另用送出當下快照，查詢區仍可看合併應付。
@@ -789,7 +789,7 @@ function combinedRows(){
   if(gid&&(dirtyDrafts[gid]||Object.keys(myQty).some(k=>myQty[k]>0)))
     drafts[gid]=Object.assign({},myQty);
   const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
-  const key=dept&&name?orderKey(dept,name):"";
+  const key=name?orderKey(dept,name):"";
   return Object.keys(index).map(id=>{
     const g=allGroups[id];if(!g)return null;
     let qty=null,source="";
@@ -811,7 +811,7 @@ function renderCombined(){
   box.innerHTML="<strong>我的各團金額</strong>"+
     detail.map(r=>"<div>"+esc(r.title)+(r.current?"（本團）":"")+"："+money(r.amount)+
       (r.source?' <span class="muted">'+esc(r.source)+"</span>":"")+"</div>").join("")+
-    (identityKeyOrEmpty()?"":'<div class="muted">填處室和姓名後，會自動帶入其他團購已送出的訂單一起計算。</div>');
+    (identityKeyOrEmpty()?"":'<div class="muted">填姓名後（處室可不填），會自動帶入其他團購已送出的訂單一起計算。</div>');
 }
 function loadMineIntoDrafts(announce){
   const v=readIdentity();if(v.err)return false;
@@ -839,7 +839,7 @@ function showOrderSuccess(v,rec,queued,combinedAmount,identityCleared){
     .map(it=>esc(it.name)+(it.spec?"（"+esc(it.spec)+"）":"")+" × "+rec.qty[it.id]+"　"+money(rec.qty[it.id]*it.price));
   $("doneTitle").textContent=queued?"訂單已存下，待補送":"✓ 訂單已送出";
   $("doneDetail").innerHTML=
-    "<div><strong>"+esc(v.dept)+"　"+esc(v.name)+"</strong></div>"+
+    "<div><strong>"+(v.dept?esc(v.dept)+"　":"")+esc(v.name)+"</strong></div>"+
     "<div>團購："+esc(group.title)+"</div>"+
     (lines.length?lines.map(l=>"<div>"+l+"</div>").join(""):"<div>（未訂購任何品項）</div>")+
     "<div>本團金額：<strong>"+money(orderAmount(group,rec.qty))+"</strong></div>"+
@@ -974,7 +974,7 @@ function renderQuery(){
   const qd=$("qDept").value.trim(),qn=$("qName").value.trim();
   const merged=computeMergedSummary(allGroups);
   const people=merged.people.filter(p=>(!qd||p.dept.indexOf(qd)>-1)&&(!qn||p.name.indexOf(qn)>-1));
-  if(!people.length){$("queryBox").innerHTML='<p class="muted">查不到訂單，請確認處室和姓名。</p>';return;}
+  if(!people.length){$("queryBox").innerHTML='<p class="muted">查不到訂單，請確認姓名（處室可不填）。</p>';return;}
   const mask='<span class="masked">•••</span>';
   let h=(queryHidden?'<p class="muted">共 '+people.length+' 筆，內容已隱藏；關閉上方「隱藏內容」可顯示。</p>':"")+
     "<div class='scrollx'><table><tr><th>處室</th><th>姓名</th><th>各團訂購內容</th><th class='num'>合併應付</th></tr>";
@@ -1011,7 +1011,7 @@ function findOrderEntry(g,dept,name){
 }
 function readIdentity(){
   const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
-  if(!dept||!name)return{err:"請填處室和姓名。"};
+  if(!name)return{err:"請填姓名（處室可不填）。"};
   return{dept,name,key:orderKey(dept,name)};
 }
 $("loadMineBtn").onclick=()=>{
@@ -1022,8 +1022,8 @@ $("loadMineBtn").onclick=()=>{
   const v=readIdentity();
   if(v.err){
     loadedForModify=false;
-    $("queryLoadMsg").innerHTML='<span class="warn">請先填處室和姓名，才能讀取訂單來修改。</span>';
-    ($("qDept").value.trim()?$("qName"):$("qDept")).focus({preventScroll:true});
+    $("queryLoadMsg").innerHTML='<span class="warn">請先填姓名（處室可不填），才能讀取訂單來修改。</span>';
+    $("qName").focus({preventScroll:true});
     return;
   }
   $("queryLoadMsg").innerHTML="";
@@ -1993,11 +1993,9 @@ function selftest(){
   $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，合併總金額 $550。數量已歸零。</span>';
   $("orderSuccessBanner").classList.remove("hidden");
   $("deptIn").value="";$("deptIn").dispatchEvent(new Event("input",{bubbles:true}));
-  t("clearing dept zeroes qty combined and submitted prompts",
-    Object.keys(myQty).length===0&&Object.keys(drafts).length===0&&
-    Array.from(document.querySelectorAll("#itemList input")).every(i=>i.value==="0")&&
-    $("myTotal").textContent==="$0"&&combinedTotal()===0&&$("combinedTotal").textContent==="$0"&&
-    $("mineMsg").textContent===""&&$("orderSuccessBanner").classList.contains("hidden"));
+  t("clearing dept only keeps name identity (dept optional)",
+    identityComplete===true&&identityKeyOrEmpty()===orderKey("","王小明")&&
+    $("mineMsg").textContent.indexOf("已送出")>-1);
   $("deptIn").value="教務處";loadMineIntoDrafts(false);
   myQty=Object.assign({},drafts[gid]||{});renderItems();renderCombined();
   t("teacher summary rendered",$("summaryBox").innerHTML.indexOf("商家總表（全部團購）")>-1&&$("summaryBox").innerHTML.indexOf("跨團合併應付")>-1);
@@ -2151,6 +2149,22 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
     $("submitBtn").textContent==="送出訂單"&&!$("deptIn").disabled);
   t("normal submit keeps identity for other groups",
     $("deptIn").value==="教務處"&&$("nameIn").value==="王小明"&&loadedForModify===false);
+  // dept optional: empty dept + name can submit, query and read back to modify
+  $("deptIn").value="";$("nameIn").value="無處室者";myQty={a:1};drafts[gid]={a:1};dirtyDrafts[gid]=true;submittedCleared={};submittedTotalsClearedKey="";renderItems();
+  $("submitBtn").click();
+  const _noDept=findOrderEntry(group,"","無處室者");
+  t("empty dept submit succeeds",!!_noDept&&_noDept.order.dept===""&&_noDept.order.qty.a===1&&
+    !$("doneOverlay").classList.contains("hidden")&&$("doneDetail").textContent.indexOf("無處室者")>-1);
+  $("doneCloseBtn").click();
+  if($("queryCollapse").classList.contains("hidden"))$("queryToggleBtn").click();
+  $("qDept").value="";$("qName").value="無處室者";queryHidden=false;$("queryHideToggle").checked=false;renderQuery();
+  t("empty dept query by name",$("queryBox").textContent.indexOf("無處室者")>-1);
+  $("loadMineBtn").click();
+  t("empty dept read back to modify",loadedForModify===true&&$("deptIn").value===""&&
+    $("nameIn").value==="無處室者"&&myQty.a===1);
+  $("nameIn").value="";myQty={a:1};renderItems();$("submitBtn").click();
+  t("name still required",$("mineMsg").textContent.indexOf("請填姓名")>-1);
+  $("deptIn").value="教務處";$("nameIn").value="王小明";
   // perf: collapsed query builds nothing; order view render skips admin summary; lazy images; no fixed bg
   if(!$("queryCollapse").classList.contains("hidden"))$("queryToggleBtn").click();
   $("queryBox").innerHTML="PERF_MARKER";renderQuery();
