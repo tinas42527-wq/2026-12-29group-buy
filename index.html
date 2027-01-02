@@ -155,14 +155,6 @@ td.num,th.num{text-align:right;white-space:nowrap}
 #doneDetail{text-align:left;background:#f2f8f2;border:1px solid #bfe0c4;border-radius:12px;padding:12px 14px;line-height:1.7;margin:12px 0}
 #combinedBox{background:#f4f8fc;border:1px solid #c9d9ec;border-radius:12px;padding:10px 14px;margin:12px 0;line-height:1.7}
 #combinedBox .grand{font-size:20px;font-weight:800;color:#2b2f6b}
-/* 我的訂單卡（姓名下方）：有訂過才出現，修改入口只有這裡 */
-#myOrderCard{margin:12px 0 4px;padding:14px 16px;border:1.5px solid #9fc6a8;border-radius:18px;
-background:linear-gradient(120deg,rgba(255,246,214,.95),rgba(224,243,225,.95),rgba(222,240,252,.95));line-height:1.65}
-#myOrderCard .myHead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#myOrderCard .myHead strong{font-size:17px;color:#272c63;flex:1;min-width:120px}
-#myOrderCard .myTotal{font-size:19px;font-weight:800;color:#272c63;white-space:nowrap}
-#myOrderCard .myLine{font-size:14.5px;color:#2c3650;overflow-wrap:anywhere}
-#editMyOrderBtn{height:42px;padding:0 22px;font-size:16px}
 /* 修改訂單彈窗：跨團一次改完，一屏內捲動 */
 #editOverlay{position:fixed;inset:0;background:rgba(38,50,77,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:1050;display:flex;align-items:center;justify-content:center;padding:12px}
 #editBox{background:#fff;border-radius:18px;width:min(560px,100%);max-height:94dvh;display:flex;flex-direction:column;box-shadow:0 3px 12px rgba(0,0,0,.16);overflow:hidden}
@@ -381,7 +373,6 @@ background:linear-gradient(120deg,rgba(255,246,214,.95),rgba(224,243,225,.95),rg
     <div><label for="deptIn">處室（可不填）</label><input id="deptIn" style="width:140px" placeholder="例：教務處"></div>
     <div style="flex:1;min-width:150px"><label for="nameIn">姓名</label><input id="nameIn" style="width:100%" placeholder="姓名"></div>
   </div>
-  <div id="myOrderCard" class="hidden" aria-live="polite"></div>
   <p id="mineMsg" class="muted"></p>
   <div id="photoWall" class="wall"></div>
   <div id="itemList" aria-label="品項載入中"><div class="skelItem" aria-hidden="true"><div class="skel skelPhoto"></div><div class="skelLines"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div></div><div class="skelItem" aria-hidden="true"><div class="skel skelPhoto"></div><div class="skelLines"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div></div></div>
@@ -436,7 +427,7 @@ background:linear-gradient(120deg,rgba(255,246,214,.95),rgba(224,243,225,.95),rg
     <div class="big">✓</div>
     <h2 id="doneTitle">訂單已送出</h2>
     <div id="doneDetail"></div>
-    <p class="muted" id="doneHint">關閉後會回到上方團購切換區；填單數量、本團小計與合併總金額都已歸零，修改訂單後送出的處室姓名也會清空，同一隻手機換下一位填單不會混到上一位資料。要修改訂單，請在填單區填姓名，姓名下方會出現「我的訂單」卡，點「修改我的訂單」跨團一次改完。</p>
+    <p class="muted" id="doneHint">關閉後會回到上方團購切換區；填單數量、本團小計與合併總金額都已歸零，修改訂單後送出的處室姓名也會清空，同一隻手機換下一位填單不會混到上一位資料。要修改訂單，請到下方查詢區填姓名，查到自己的訂單後點「修改我的訂單」，彈窗跨團一次改完。</p>
     <button id="doneCloseBtn" class="primary" style="height:42px;padding:0 28px;font-size:16px">知道了，繼續買</button>
   </div>
 </div>
@@ -506,7 +497,6 @@ let identityComplete=false; // 姓名曾填寫（處室可空）；姓名清空�
 let loadedForModify=false; // 開修改彈窗後，儲存成功要清空處室姓名（同手機換人不留上一位）
 let editState=null; // 修改彈窗草稿：{name,dept,groups:[{id,g,closed,orig,qty}]}
 let editSaving=false;
-let _myCardTimer=0;
 let itemImgs={}; // itemId -> compressed dataURL (editor state)
 let groupPhotos=[]; // editor state: group-level photos
 let lightIdx=0;
@@ -618,7 +608,7 @@ async function loadAll(){
             renderCombined();
             await new Promise(r=>setTimeout(r,150));
           }
-          renderQuery();renderMyOrderCard();
+          renderQuery();
           if(teacher&&activeView==="admin")renderSummary();
         };
         const start=()=>{if(window.requestIdleCallback)requestIdleCallback(loadRest,{timeout:6000});
@@ -637,7 +627,7 @@ async function loadAll(){
         group=fresh;allGroups[gid]=fresh;
         const typing=document.activeElement&&$("itemList").contains(document.activeElement);
         if(!typing)renderItems();
-        renderCombined();renderQuery();renderMyOrderCard();
+        renderCombined();renderQuery();
       }catch(e){}
     }).catch(()=>{});
   }
@@ -691,7 +681,7 @@ function applyView(){
 function setView(view){
   activeView=(teacher&&view==="admin")?"admin":"order";
   if(activeView==="admin")renderTeacher();
-  else{renderItems();renderCombined();renderMyOrderCard();renderQuery();}
+  else{renderItems();renderCombined();renderQuery();}
   applyView();
 }
 $("orderTabBtn").onclick=()=>setView("order");
@@ -729,7 +719,7 @@ function render(){
     im.loading="lazy";im.decoding="async";im.fetchPriority="low";
     im.alt="團購照片"+(i+1);im.onclick=()=>openLight(i);fig.appendChild(im);wall.appendChild(fig);
     deferPhoto(im,src);});
-  renderItems();renderCombined();renderMyOrderCard();renderTeacher();renderQuery();applyView(); // renderTeacher 在填單分頁只做輕量狀態同步
+  renderItems();renderCombined();renderTeacher();renderQuery();applyView(); // renderTeacher 在填單分頁只做輕量狀態同步
 }
 function itemOrderedQty(g,itemId,excludeDept,excludeName){
   let total=0,own=0;
@@ -807,7 +797,7 @@ function renderItems(){
       myQty[it.id]=v;drafts[gid]=Object.assign({},myQty);dirtyDrafts[gid]=true;input.value=v;hideOrderSuccessBanner();
       if(submittedTotalsClearedKey&&submittedTotalsClearedKey===identityKeyOrEmpty())submittedTotalsClearedKey="";
       if(submittedCleared[gid]&&submittedCleared[gid]===identityKeyOrEmpty())
-        $("mineMsg").innerHTML='<span class="warn">已送出的數量已歸零；要修改舊訂單，請點姓名下方「我的訂單」卡的「修改我的訂單」。</span>';
+        $("mineMsg").innerHTML='<span class="warn">已送出的數量已歸零；要修改舊訂單，請到下方查詢區填姓名，查到後點「修改我的訂單」。</span>';
       div.querySelector(".subtotal").textContent=money(v*it.price);paintStock(v);
       if(plusBtn)plusBtn.disabled=!!info.limit&&v>=info.maxForMe;
       updateTotal();};
@@ -866,7 +856,7 @@ function renderCombined(){
       (r.source?' <span class="muted">'+esc(r.source)+"</span>":"")+"</div>").join("")+
     (identityKeyOrEmpty()?"":'<div class="muted">填姓名後（處室可不填），會自動帶入其他團購已送出的訂單一起計算。</div>');
 }
-/* ---------- 我的訂單卡＋修改彈窗（查詢區查到自己時也開同一個彈窗） ---------- */
+/* ---------- 修改彈窗（只從查詢區查到自己時開啟，填單區不出現） ---------- */
 function myOrdersFor(name){
   const n=String(name||"").trim();if(!n)return[];
   if(group&&gid)allGroups[gid]=group;
@@ -880,32 +870,6 @@ function myOrdersFor(name){
     return{id,g,title:g.title,entry:f,qty,lines,
       amount:orderAmount(g,qty),closed:groupClosed(g)};
   }).filter(Boolean);
-}
-function renderMyOrderCard(){
-  const card=$("myOrderCard");if(!card)return;
-  const name=$("nameIn").value.trim();
-  const rows=name?myOrdersFor(name):[];
-  if(!rows.length){card.classList.add("hidden");card.innerHTML="";return;}
-  const total=rows.reduce((s,r)=>s+r.amount,0);
-  card.innerHTML='<div class="myHead"><strong>🧾 我的訂單（'+esc(name)+'）</strong>'+
-    '<span class="myTotal">合併 '+money(total)+'</span>'+
-    '<button id="editMyOrderBtn" class="primary" type="button">✏️ 修改我的訂單</button></div>'+
-    rows.map(r=>'<div class="myLine"><strong>'+esc(r.title)+'</strong>'+(r.closed?' <span class="badge closed">已截止</span>':"")+"："+
-      r.lines.map(l=>esc(l.it.name)+(l.it.spec?"（"+esc(l.it.spec)+"）":"")+" × "+l.qty).join("、")+
-      "　小計 "+money(r.amount)+"</div>").join("");
-  card.classList.remove("hidden");
-  $("editMyOrderBtn").onclick=openEditModal;
-}
-function scheduleMyOrderCard(){
-  clearTimeout(_myCardTimer);
-  if(!$("nameIn").value.trim()){renderMyOrderCard();return;}
-  _myCardTimer=setTimeout(async()=>{
-    // 其他團購還在背景載入時先補齊（唯讀），卡片摘要才不會少團
-    if(!MOCK&&Object.keys(index).some(id=>!allGroups[id])){
-      await ensureAllGroupsLoaded().catch(()=>false);
-    }
-    renderMyOrderCard();
-  },400);
 }
 function editGroupAmount(eg,qtyMap){
   return eg.g.items.reduce((s,it)=>s+((qtyMap[it.id]||0)*it.price),0);
@@ -982,7 +946,7 @@ async function openEditModal(identity){
   if(!MOCK&&Object.keys(index).some(id=>!allGroups[id]))
     await ensureAllGroupsLoaded().catch(()=>false);
   const rows=myOrdersFor(v.name);
-  if(!rows.length){renderMyOrderCard();
+  if(!rows.length){
     $("mineMsg").innerHTML='<span class="muted">你還沒訂過，在填單區選好數量按送出。</span>';return;}
   editState={name:v.name,dept:v.dept,groups:rows.map(r=>{
     const orig={},qty={};
@@ -1106,7 +1070,6 @@ $("editSaveBtn").onclick=async()=>{
       $("mineMsg").innerHTML='<span class="ok">✓ 修改已儲存，合併總金額 '+money(newTotal)+
         (identityCleared?"。處室姓名已清空。":"。")+"</span>";
     }
-    renderMyOrderCard();
   }finally{
     editSaving=false;
     saveBtn.disabled=false;saveBtn.textContent="儲存修改";
@@ -1127,8 +1090,8 @@ function loadMineIntoDrafts(announce){
   // 本團數量立刻填回品項並更新小計，不靠呼叫端記得同步
   if(foundCurrent&&!dirtyDrafts[gid]&&submittedCleared[gid]!==v.key)myQty=Object.assign({},drafts[gid]||{});
   if(announce){
-    if(foundCurrent)$("mineMsg").innerHTML='<span class="ok">✓ 你已訂過，姓名下方「我的訂單」卡可看摘要，點「修改我的訂單」跨團修改。</span>';
-    else if(found)$("mineMsg").innerHTML='<span class="ok">本團你還沒訂；你在其他 '+found+' 個團購有訂單，姓名下方「我的訂單」卡可跨團修改。</span>';
+    if(foundCurrent)$("mineMsg").innerHTML='<span class="ok">✓ 你已訂過；要修改請到下方查詢區填姓名，查到後點「修改我的訂單」跨團修改。</span>';
+    else if(found)$("mineMsg").innerHTML='<span class="ok">本團你還沒訂；你在其他 '+found+' 個團購有訂單，要修改請到下方查詢區填姓名，查到後點「修改我的訂單」。</span>';
     else $("mineMsg").innerHTML='<span class="muted">你還沒填過，在填單區選好數量按送出。</span>';
   }
   return true;
@@ -1149,8 +1112,8 @@ function showOrderSuccess(v,rec,queued,combinedAmount,identityCleared){
   if(banner){
     const multi=Object.keys(index).length>1;
     banner.innerHTML=(queued?"⚠ 訂單已存下，待補送":"✓ 訂單已送出")+"：「"+esc(group.title)+"」本團 "+
-      money(orderAmount(group,rec.qty))+(identityCleared?"。處室姓名、數量與合併金額已清空歸零；要再訂請重新填處室姓名。":"。填單金額已歸零；姓名下方「我的訂單」卡可看合併應付與修改。")+
-      (identityCleared?"":multi?"點下方其他團購名稱可繼續買；要修改請點姓名下方「修改我的訂單」。":"要修改請點姓名下方「修改我的訂單」。");
+      money(orderAmount(group,rec.qty))+(identityCleared?"。處室姓名、數量與合併金額已清空歸零；要再訂請重新填處室姓名。":"。填單金額已歸零；合併應付與修改請到下方查詢區填姓名查詢。")+
+      (identityCleared?"":multi?"點下方其他團購名稱可繼續買；要修改請到下方查詢區填姓名，查到後點「修改我的訂單」。":"要修改請到下方查詢區填姓名，查到後點「修改我的訂單」。");
     banner.classList.remove("hidden");
   }
   $("doneOverlay").classList.remove("hidden");
@@ -1209,14 +1172,13 @@ function resetOrderFormAfterIdentityCleared(){
   myQty={};drafts={};dirtyDrafts={};loadedKey="";submittedTotalsClearedKey="";
   $("mineMsg").innerHTML="";
   hideOrderSuccessBanner();
-  renderItems();renderCombined();renderMyOrderCard();
+  renderItems();renderCombined();
 }
 ["deptIn","nameIn"].forEach(id=>{
   $(id).addEventListener("input",()=>{
     const complete=!!identityKeyOrEmpty();
     if(identityComplete&&!complete)resetOrderFormAfterIdentityCleared();
     identityComplete=complete;
-    if(id==="nameIn")scheduleMyOrderCard();
   });
   $(id).addEventListener("change",()=>{
     const key=identityKeyOrEmpty();
@@ -1226,7 +1188,7 @@ function resetOrderFormAfterIdentityCleared(){
       myQty={};drafts={};dirtyDrafts={};submittedCleared={};submittedTotalsClearedKey="";
       $("mineMsg").innerHTML="";hideOrderSuccessBanner();
     }
-    if(loadMineIntoDrafts(false)){myQty=Object.assign({},drafts[gid]||{});renderItems();renderCombined();}renderMyOrderCard();});
+    if(loadMineIntoDrafts(false)){myQty=Object.assign({},drafts[gid]||{});renderItems();renderCombined();}});
 });
 
 function openLight(i){ if(!group||!group.photos.length)return;
@@ -1381,7 +1343,7 @@ async function flushQueue(){
   if(!rest.length)setSave("ok","✓ 離線訂單已補送 "+nowT());
 }
 function clearQtyAfterSubmit(submitGid,key){
-  // 送出後填單畫面歸零：數量、本團小計與合併總金額都 $0；應付看姓名下方我的訂單卡
+  // 送出後填單畫面歸零：數量、本團小計與合併總金額都 $0；應付到查詢區填姓名看
   drafts[submitGid]={};delete dirtyDrafts[submitGid];submittedCleared[submitGid]=key;
   submittedTotalsClearedKey=key;
   if(gid===submitGid)myQty={};
@@ -1392,7 +1354,7 @@ function clearQtyAfterSubmit(submitGid,key){
   loadedForModify=false;identityComplete=false;
   drafts={};dirtyDrafts={};myQty={};
   $("deptIn").value="";$("nameIn").value="";$("qDept").value="";$("qName").value="";
-  renderMyOrderCard();
+  
   queryHidden=true;$("queryHideToggle").checked=true;renderQuery();
   return true;
 }
@@ -1407,7 +1369,7 @@ $("submitBtn").onclick=async()=>{
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
   const qty={};group.items.forEach(it=>{if(myQty[it.id]>0)qty[it.id]=myQty[it.id];});
   if(!Object.keys(qty).length&&submittedCleared[gid]===v.key&&findOrderEntry(group,v.dept,v.name)){
-    $("mineMsg").innerHTML='<span class="warn">訂單已送出、數量已歸零；要修改或取消，請點姓名下方「我的訂單」卡的「修改我的訂單」。</span>';return;}
+    $("mineMsg").innerHTML='<span class="warn">訂單已送出、數量已歸零；要修改或取消，請到下方查詢區填姓名，查到後點「修改我的訂單」。</span>';return;}
   const submitGid=gid,submitGroup=group;
   submitting=true;
   const btn=$("submitBtn");btn.disabled=true;btn.textContent="送出中…";
@@ -1455,16 +1417,16 @@ $("submitBtn").onclick=async()=>{
       const successCombined=combinedTotal();const identityCleared=clearQtyAfterSubmit(submitGid,v.key);
       removeQueued(path,submitGid,v.name);
       setSave("ok","✓ 已儲存 "+nowT());
-      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(orderAmount(submitGroup,qty))+(identityCleared?"。處室姓名已清空，數量與合併金額已歸零。":"。數量與合併金額已歸零；姓名下方「我的訂單」卡可看合併應付與修改。")+"</span>";
-      renderTeacher();renderItems();renderCombined();renderMyOrderCard();showOrderSuccess(v,rec,false,successCombined,identityCleared);return;}
+      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(orderAmount(submitGroup,qty))+(identityCleared?"。處室姓名已清空，數量與合併金額已歸零。":"。數量與合併金額已歸零；合併應付與修改請到查詢區填姓名查詢。")+"</span>";
+      renderTeacher();renderItems();renderCombined();showOrderSuccess(v,rec,false,successCombined,identityCleared);return;}
     try{
       await dbPatch(path,patch); // 一次寫入：合併後一筆＋刪除同名舊鍵，不殘留重複
       removeQueued(path,submitGid,v.name); // 成功送出後，舊的待補送不能再覆蓋這筆
       applyLocal();
       const successCombined=combinedTotal();const identityCleared=clearQtyAfterSubmit(submitGid,v.key);
       setSave("ok","✓ 已儲存 "+nowT());
-      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(orderAmount(submitGroup,qty))+(identityCleared?"。處室姓名已清空，數量與合併金額已歸零。":"。數量與合併金額已歸零；姓名下方「我的訂單」卡可看合併應付與修改。")+"</span>";
-      renderItems();renderCombined();renderMyOrderCard();renderTeacher();showOrderSuccess(v,rec,false,successCombined,identityCleared);
+      $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(orderAmount(submitGroup,qty))+(identityCleared?"。處室姓名已清空，數量與合併金額已歸零。":"。數量與合併金額已歸零；合併應付與修改請到查詢區填姓名查詢。")+"</span>";
+      renderItems();renderCombined();renderTeacher();showOrderSuccess(v,rec,false,successCombined,identityCleared);
     }catch(e){
       if(!queueOrder(path,patch,{method:"PATCH",updatedAt:rec.updatedAt})){
         // 連本機都存不下就明說沒存下，不假裝待補送
@@ -1476,7 +1438,7 @@ $("submitBtn").onclick=async()=>{
       const successCombined=combinedTotal();const identityCleared=clearQtyAfterSubmit(submitGid,v.key);
       setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
       $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。'+(identityCleared?"處室姓名已清空，數量與合併金額已歸零。":"")+"</span>";
-      renderItems();renderCombined();renderMyOrderCard();renderTeacher();showOrderSuccess(v,rec,true,successCombined,identityCleared);
+      renderItems();renderCombined();renderTeacher();showOrderSuccess(v,rec,true,successCombined,identityCleared);
     }
   }finally{
     submitting=false;
@@ -2229,21 +2191,15 @@ function selftest(){
   t("combined panel shows both without duplicate total",$("combinedBox").textContent.indexOf("畢業紀念冊")>-1&&$("combinedBox").textContent.indexOf("$400")>-1&&$("combinedBox").textContent.indexOf("合併總金額")===-1);
   myQty={};dirtyDrafts={};renderCombined();
   t("background render keeps loaded draft for combined",drafts[gid].a===1&&combinedTotal()===550);
-  renderMyOrderCard();
-  t("my order card shows summary and combined total",
-    !$("myOrderCard").classList.contains("hidden")&&
-    $("studentCard").contains($("myOrderCard"))&&
-    $("myOrderCard").textContent.indexOf("我的訂單（王小明）")>-1&&
-    $("myOrderCard").textContent.indexOf("便當")>-1&&
-    $("myOrderCard").textContent.indexOf("畢業紀念冊")>-1&&
-    $("myOrderCard").textContent.indexOf("合併 $550")>-1&&
-    !!$("editMyOrderBtn")&&$("editMyOrderBtn").textContent.indexOf("修改我的訂單")>-1);
-  t("query card has no modify entry",
+  
+  t("no my order card in order form",!$("myOrderCard")&&!$("editMyOrderBtn")&&
+    !Array.from($("studentCard").querySelectorAll("button")).some(b=>b.textContent.indexOf("修改我的訂單")>-1));
+  t("query card has no old read-to-modify entry",
     !$("loadMineBtn")&&$("queryCard").textContent.indexOf("讀取我的訂單來修改")===-1&&
     $("queryCard").textContent.indexOf("訂錯可在此修改")===-1);
-  $("nameIn").value="沒訂過的人";renderMyOrderCard();
-  t("no order no my order card",$("myOrderCard").classList.contains("hidden"));
-  $("nameIn").value="王小明";renderMyOrderCard();
+  $("nameIn").value="沒訂過的人";
+  t("form name shows no card either",!$("myOrderCard")&&!$("editMyOrderBtn"));
+  $("nameIn").value="王小明";
   t("query collapsed by default title and expand only",
     $("queryCollapse").classList.contains("hidden")&&
     $("queryToggleBtn").textContent.indexOf("展開查詢")>-1&&
@@ -2259,8 +2215,8 @@ function selftest(){
     $("queryCollapse").classList.contains("hidden")&&
     $("queryToggleBtn").textContent.indexOf("展開查詢")>-1);
   $("deptIn").value="教務處";$("nameIn").value="王小明";
-  myQty={a:1,b:2};drafts[gid]={a:1,b:2};dirtyDrafts={};renderItems();renderMyOrderCard();
-  $("editMyOrderBtn").click();
+  myQty={a:1,b:2};drafts[gid]={a:1,b:2};dirtyDrafts={};renderItems();
+  openEditModal({name:$("nameIn").value,dept:$("deptIn").value});
   t("edit modal opens cross group with live grand",
     !$("editOverlay").classList.contains("hidden")&&
     $("editBody").textContent.indexOf("教師團購測試")>-1&&
@@ -2293,9 +2249,8 @@ function selftest(){
     $("orderSuccessBanner").textContent.indexOf("$550")===-1&&
     $("orderSuccessBanner").textContent.indexOf("處室姓名、數量與合併金額已清空歸零")>-1&&
     $("doneCloseBtn").textContent.indexOf("繼續買")>-1);
-  t("read modify submit clears identity fields and card",
-    $("deptIn").value===""&&$("nameIn").value===""&&$("qDept").value===""&&$("qName").value===""&&
-    $("myOrderCard").classList.contains("hidden"));
+  t("read modify submit clears identity fields",
+    $("deptIn").value===""&&$("nameIn").value===""&&$("qDept").value===""&&$("qName").value==="");
   t("submit clears qty subtotal and combined total",
     Object.keys(myQty).length===0&&$("myTotal").textContent==="$0"&&
     Array.from(document.querySelectorAll("#itemList input")).every(i=>i.value==="0")&&
@@ -2317,11 +2272,9 @@ function selftest(){
   $("submitBtn").click();
   t("zero resubmit after success blocked",Object.keys(myQty).length===0&&
     $("mineMsg").textContent.indexOf("數量已歸零")>-1&&findOrderEntry(group,"教務處","王小明").order.qty.a===1);
-  renderMyOrderCard();
-  t("my order card back after retype name",
-    !$("myOrderCard").classList.contains("hidden")&&
-    $("myOrderCard").textContent.indexOf("合併 $550")>-1);
-  $("editMyOrderBtn").click();
+  
+  t("retype name in form still no card",!$("myOrderCard")&&!$("editMyOrderBtn"));
+  openEditModal({name:$("nameIn").value,dept:$("deptIn").value});
   t("edit modal qty after submit clear, identity kept while editing",
     !$("editOverlay").classList.contains("hidden")&&
     editState.groups[0].qty.a===1&&editState.groups[0].qty.b===2&&
@@ -2333,14 +2286,13 @@ function selftest(){
   if($("queryCollapse").classList.contains("hidden"))$("queryToggleBtn").click();
   $("qDept").value="教務處";$("qName").value="王小明";queryHidden=false;renderQuery();
   $("submitBtn").click();
-  t("modify submit clears identity qty totals and card",
+  t("modify submit clears identity qty totals",
     $("deptIn").value===""&&$("nameIn").value===""&&$("qDept").value===""&&$("qName").value===""&&
     Object.keys(myQty).length===0&&Object.keys(drafts).length===0&&
     Array.from(document.querySelectorAll("#itemList input")).every(i=>i.value==="0")&&
     $("myTotal").textContent==="$0"&&combinedTotal()===0&&$("combinedTotal").textContent==="$0"&&
     loadedForModify===false&&$("mineMsg").textContent.indexOf("處室姓名已清空")>-1&&
-    $("orderSuccessBanner").textContent.indexOf("處室姓名")>-1&&
-    $("myOrderCard").classList.contains("hidden"));
+    $("orderSuccessBanner").textContent.indexOf("處室姓名")>-1);
   t("modify submit success modal still shows amount, query remasked",
     !$("doneOverlay").classList.contains("hidden")&&
     $("doneDetail").textContent.indexOf("本團金額：$150")>-1&&
@@ -2348,7 +2300,7 @@ function selftest(){
     $("queryBox").textContent.indexOf("王小明")===-1);
   $("doneCloseBtn").click();
   $("deptIn").value="教務處";$("nameIn").value="王小明";loadMineIntoDrafts(false);
-  renderMyOrderCard();
+  
   $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，合併總金額 $550。數量已歸零。</span>';
   $("orderSuccessBanner").classList.remove("hidden");
   $("nameIn").value="";$("nameIn").dispatchEvent(new Event("input",{bubbles:true}));
@@ -2356,8 +2308,7 @@ function selftest(){
     Object.keys(myQty).length===0&&Object.keys(drafts).length===0&&
     Array.from(document.querySelectorAll("#itemList input")).every(i=>i.value==="0")&&
     $("myTotal").textContent==="$0"&&combinedTotal()===0&&$("combinedTotal").textContent==="$0"&&
-    $("mineMsg").textContent===""&&$("orderSuccessBanner").classList.contains("hidden")&&
-    $("myOrderCard").classList.contains("hidden"));
+    $("mineMsg").textContent===""&&$("orderSuccessBanner").classList.contains("hidden"));
   $("nameIn").value="王小明";loadMineIntoDrafts(false);
   myQty=Object.assign({},drafts[gid]||{});renderItems();renderCombined();
   $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，合併總金額 $550。數量已歸零。</span>';
@@ -2424,11 +2375,10 @@ function selftest(){
   t("query browse all",$("queryBox").textContent.indexOf("王小明")>-1&&$("queryBox").textContent.indexOf("陳小華")>-1);
   t("query browse all no edit button",!$("queryEditBtn"));
   queryOpen=false;teacher=false;renderQuery();
-  $("deptIn").value="教務處";$("nameIn").value="王小明";renderMyOrderCard();
-  t("query closed by admin, modify card still available",
+  $("deptIn").value="教務處";$("nameIn").value="王小明";
+  t("query closed by admin, no card in form",
     $("queryBody").classList.contains("hidden")&&$("queryBtnRow").classList.contains("hidden")&&
-    !$("queryClosed").classList.contains("hidden")&&!$("loadMineBtn")&&
-    !$("myOrderCard").classList.contains("hidden")&&!!$("editMyOrderBtn"));
+    !$("queryClosed").classList.contains("hidden")&&!$("loadMineBtn")&&!$("myOrderCard"));
   queryOpen=true;teacher=true;renderTeacher();
   queryHidden=true;$("queryHideToggle").checked=true;renderQuery();
   renderItems();
@@ -2546,10 +2496,9 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
   if($("queryCollapse").classList.contains("hidden"))$("queryToggleBtn").click();
   $("qDept").value="";$("qName").value="無處室者";queryHidden=false;$("queryHideToggle").checked=false;renderQuery();
   t("empty dept query by name",$("queryBox").textContent.indexOf("無處室者")>-1);
-  renderMyOrderCard();
-  t("empty dept my order card",!$("myOrderCard").classList.contains("hidden")&&
-    $("myOrderCard").textContent.indexOf("無處室者")>-1&&!!$("editMyOrderBtn"));
-  $("editMyOrderBtn").click();
+  
+  t("empty dept query shows edit button",!!$("queryEditBtn"));
+  openEditModal({name:$("nameIn").value,dept:$("deptIn").value});
   t("empty dept edit modal",!$("editOverlay").classList.contains("hidden")&&
     loadedForModify===true&&$("deptIn").value===""&&$("nameIn").value==="無處室者"&&
     editState.groups[0].qty.a===1);
@@ -2606,20 +2555,18 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
     computeSummary(group).people.length===1&&computeSummary(group).grand===90);
   group.orders=JSON.parse(_ordersSnap);allGroups[gid]=group;
   $("deptIn").value="教務處";$("nameIn").value="王小明";
-  // my order card + edit modal: cross-group save, limit cap, cancel group, failure queue
+  // edit modal (query entry): cross-group save, limit cap, cancel group, failure queue
   const _g1Snap=JSON.stringify(group.orders),_g2Snap=JSON.stringify(allGroups.g2.orders);
   const _restoreOrders=()=>{group.orders=JSON.parse(_g1Snap);allGroups[gid]=group;
     allGroups.g2.orders=JSON.parse(_g2Snap);};
-  $("deptIn").value="教務處";$("nameIn").value="王小明";renderMyOrderCard();
-  t("my order card summary total before edit",
-    !$("myOrderCard").classList.contains("hidden")&&
-    $("myOrderCard").textContent.indexOf("合併 $580")>-1&&
-    $("myOrderCard").textContent.indexOf("便當")>-1);
-  $("editMyOrderBtn").click();$("editSaveBtn").click();
+  $("deptIn").value="教務處";$("nameIn").value="王小明";
+  t("no card before edit, orders total via myOrdersFor",!$("myOrderCard")&&
+    myOrdersFor("王小明").reduce((a,r)=>a+r.amount,0)===580);
+  openEditModal({name:$("nameIn").value,dept:$("deptIn").value});$("editSaveBtn").click();
   t("edit modal no change writes nothing keeps identity",
     $("editOverlay").classList.contains("hidden")&&$("nameIn").value==="王小明"&&
     JSON.stringify(group.orders)===_g1Snap&&JSON.stringify(allGroups.g2.orders)===_g2Snap);
-  renderMyOrderCard();$("editMyOrderBtn").click();
+  openEditModal({name:$("nameIn").value,dept:$("deptIn").value});
   let _egs=document.querySelectorAll("#editBody .editGroup");
   _egs[0].querySelectorAll(".editItem")[0].querySelector('[data-act="-"]').click();
   _egs[1].querySelectorAll(".editItem")[1].querySelector('[data-act="+"]').click();
@@ -2629,14 +2576,14 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
   t("edit modal save cross group both updated",
     findOrderEntry(group,"","王小明").order.qty.a===1&&
     findOrderEntry(allGroups.g2,"","王小明").order.qty.e===3);
-  t("edit modal save clears identity and card with banner",
+  t("edit modal save clears identity with banner",
     $("editOverlay").classList.contains("hidden")&&
-    $("nameIn").value===""&&$("myOrderCard").classList.contains("hidden")&&
+    $("nameIn").value===""&&
     $("orderSuccessBanner").textContent.indexOf("修改已儲存")>-1&&
     $("orderSuccessBanner").textContent.indexOf("$540")>-1);
   _restoreOrders();
-  $("deptIn").value="教務處";$("nameIn").value="王小明";renderMyOrderCard();
-  $("editMyOrderBtn").click();
+  $("deptIn").value="教務處";$("nameIn").value="王小明";
+  openEditModal({name:$("nameIn").value,dept:$("deptIn").value});
   const _bIn=document.querySelectorAll("#editBody .editGroup")[0]
     .querySelectorAll(".editItem")[1].querySelector("input");
   _bIn.value="5";_bIn.dispatchEvent(new Event("change",{bubbles:true}));
@@ -2649,7 +2596,7 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
   t("edit modal dirty close confirm leaves orders untouched",
     $("editOverlay").classList.contains("hidden")&&
     JSON.stringify(group.orders)===_g1Snap);
-  renderMyOrderCard();$("editMyOrderBtn").click();
+  openEditModal({name:$("nameIn").value,dept:$("deptIn").value});
   const _aIn=document.querySelectorAll("#editBody .editGroup")[0]
     .querySelectorAll(".editItem")[0].querySelector("input");
   _aIn.value="0";_aIn.dispatchEvent(new Event("change",{bubbles:true}));
@@ -2659,8 +2606,8 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
     $("orderSuccessBanner").textContent.indexOf("修改已儲存")>-1&&
     $("orderSuccessBanner").textContent.indexOf("$400")>-1&&$("nameIn").value==="");
   _restoreOrders();
-  $("deptIn").value="教務處";$("nameIn").value="王小明";renderMyOrderCard();
-  $("editMyOrderBtn").click();
+  $("deptIn").value="教務處";$("nameIn").value="王小明";
+  openEditModal({name:$("nameIn").value,dept:$("deptIn").value});
   document.querySelectorAll("#editBody .editGroup")[1]
     .querySelectorAll(".editItem")[1].querySelector('[data-act="+"]').click();
   localStorage.removeItem(queueKey());window.__gbMockFail=true;
@@ -2671,12 +2618,11 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
     $("mineMsg").textContent.indexOf("待補送")>-1&&readQueue().length===1&&
     JSON.stringify(group.orders)===_g1Snap);
   localStorage.removeItem(queueKey());_restoreOrders();
-  $("deptIn").value="教務處";$("nameIn").value="王小明";renderMyOrderCard();
+  $("deptIn").value="教務處";$("nameIn").value="王小明";
   // closed group in modal is read-only; Esc / backdrop close when not dirty
-  allGroups.g2.closed=true;renderMyOrderCard();
-  t("my order card marks closed group",
-    $("myOrderCard").textContent.indexOf("已截止")>-1);
-  $("editMyOrderBtn").click();
+  allGroups.g2.closed=true;
+  t("closed group flagged in myOrdersFor",myOrdersFor("王小明").some(r=>r.closed));
+  openEditModal({name:$("nameIn").value,dept:$("deptIn").value});
   const _closedSec=document.querySelectorAll("#editBody .editGroup")[1];
   t("edit modal closed group cannot modify",
     _closedSec.textContent.indexOf("已截止，不可修改")>-1&&
@@ -2684,7 +2630,7 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
   document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
   t("edit modal Esc closes when not dirty",
     $("editOverlay").classList.contains("hidden")&&$("nameIn").value==="王小明");
-  allGroups.g2.closed=false;renderMyOrderCard();$("editMyOrderBtn").click();
+  allGroups.g2.closed=false;openEditModal({name:$("nameIn").value,dept:$("deptIn").value});
   $("editOverlay").dispatchEvent(new MouseEvent("click",{bubbles:true}));
   t("edit modal backdrop closes when not dirty",
     $("editOverlay").classList.contains("hidden"));
