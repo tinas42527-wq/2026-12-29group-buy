@@ -682,7 +682,7 @@ function itemOrderedQty(g,itemId,excludeDept,excludeName){
   let total=0,own=0;
   Object.keys((g&&g.orders)||{}).forEach(key=>{const o=g.orders[key]||{};
     const q=Math.max(0,parseInt((o.qty||{})[itemId])||0);total+=q;
-    if(excludeName&&(o.dept||"")===(excludeDept||"")&&(o.name||"")===excludeName)own+=q;});
+    if(excludeName&&String(o.name||"").trim()===String(excludeName).trim())own+=q;}); // 身分只看姓名，處室填不填無關
   return{total,own,others:total-own};
 }
 function itemLimitInfo(g,it,dept,name){
@@ -714,7 +714,7 @@ function renderItems(){
   const dept0=$("deptIn").value.trim(),name0=$("nameIn").value.trim();
   const orderedBy={},ownBy={};
   Object.keys(group.orders||{}).forEach(key=>{const o=group.orders[key]||{};
-    const own=name0&&(o.dept||"")===dept0&&(o.name||"")===name0;
+    const own=name0&&String(o.name||"").trim()===name0; // 只看姓名
     Object.keys(o.qty||{}).forEach(id=>{const q=Math.max(0,parseInt(o.qty[id])||0);
       orderedBy[id]=(orderedBy[id]||0)+q;if(own)ownBy[id]=(ownBy[id]||0)+q;});});
   const frag=document.createDocumentFragment();
@@ -776,8 +776,8 @@ function scheduleCombined(){if(_combinedRaf)return;
 function updateTotal(){$("myTotal").textContent=money(myAmount());scheduleCombined();}
 function orderAmount(g,qty){ if(!g)return 0;
   return g.items.reduce((s,it)=>s+((qty&&qty[it.id])||0)*it.price,0); }
-function identityKeyOrEmpty(){const d=$("deptIn").value.trim(),n=$("nameIn").value.trim();
-  return n?orderKey(d,n):"";}
+function identityKeyOrEmpty(){const n=$("nameIn").value.trim();
+  return n?orderKey("",n):"";} // 身分鍵只看姓名
 function combinedRows(){
   if(group&&gid)allGroups[gid]=group;
   // 剛送出後填單區金額歸零；成功視窗另用送出當下快照，查詢區仍可看合併應付。
@@ -789,7 +789,7 @@ function combinedRows(){
   if(gid&&(dirtyDrafts[gid]||Object.keys(myQty).some(k=>myQty[k]>0)))
     drafts[gid]=Object.assign({},myQty);
   const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
-  const key=name?orderKey(dept,name):"";
+  const key=name?orderKey("",name):"";
   return Object.keys(index).map(id=>{
     const g=allGroups[id];if(!g)return null;
     let qty=null,source="";
@@ -839,7 +839,7 @@ function showOrderSuccess(v,rec,queued,combinedAmount,identityCleared){
     .map(it=>esc(it.name)+(it.spec?"（"+esc(it.spec)+"）":"")+" × "+rec.qty[it.id]+"　"+money(rec.qty[it.id]*it.price));
   $("doneTitle").textContent=queued?"訂單已存下，待補送":"✓ 訂單已送出";
   $("doneDetail").innerHTML=
-    "<div><strong>"+(v.dept?esc(v.dept)+"　":"")+esc(v.name)+"</strong></div>"+
+    "<div><strong>"+((rec.dept||v.dept)?esc(rec.dept||v.dept)+"　":"")+esc(v.name)+"</strong></div>"+
     "<div>團購："+esc(group.title)+"</div>"+
     (lines.length?lines.map(l=>"<div>"+l+"</div>").join(""):"<div>（未訂購任何品項）</div>")+
     "<div>本團金額：<strong>"+money(orderAmount(group,rec.qty))+"</strong></div>"+
@@ -973,7 +973,8 @@ function renderQuery(){
   if(group&&gid)allGroups[gid]=group;
   const qd=$("qDept").value.trim(),qn=$("qName").value.trim();
   const merged=computeMergedSummary(allGroups);
-  const people=merged.people.filter(p=>(!qd||p.dept.indexOf(qd)>-1)&&(!qn||p.name.indexOf(qn)>-1));
+  // 填了姓名就只看姓名（處室填不填、填什麼都無關）；只填處室才用處室篩
+  const people=merged.people.filter(p=>qn?p.name.indexOf(qn)>-1:(!qd||p.dept.indexOf(qd)>-1));
   if(!people.length){$("queryBox").innerHTML='<p class="muted">查不到訂單，請確認姓名（處室可不填）。</p>';return;}
   const mask='<span class="masked">•••</span>';
   let h=(queryHidden?'<p class="muted">共 '+people.length+' 筆，內容已隱藏；關閉上方「隱藏內容」可顯示。</p>':"")+
@@ -1000,25 +1001,43 @@ $("queryOpenToggle").onchange=async e=>{
 };
 
 /* ---------- order submit ---------- */
-function orderKey(dept,name){return encodeURIComponent(dept+"|"+name).replace(/%/g,"~");}
+// 身分只看姓名（trim 後相同即同一人）：處室填或不填、填什麼都不影響合併。
+// 新訂單的儲存鍵只用姓名；舊資料同名不同處室可能有多筆，讀取時唯讀合併呈現，
+// 不做資料遷移、不自動刪改；本人之後送出（修改/取消）時才在同一次寫入
+// 把合併後的一筆寫入主鍵、其餘同名舊鍵一併刪除，避免殘留重複計算。
+function orderKey(dept,name){return encodeURIComponent(String(name||"").trim()).replace(/%/g,"~");}
+function findOrderEntries(g,name){
+  const n=String(name||"").trim();if(!g||!g.orders||!n)return[];
+  return Object.keys(g.orders).filter(key=>{
+    const o=g.orders[key]||{};return String(o.name||"").trim()===n;
+  }).map(key=>({key,order:g.orders[key]}));
+}
+function mergedOrderOf(entries,name){
+  const qty={},depts=[];let paid=entries.length>0,updatedAt=0;
+  entries.forEach(e=>{const o=e.order||{};
+    const d=String(o.dept||"").trim();if(d&&depts.indexOf(d)<0)depts.push(d);
+    Object.keys(o.qty||{}).forEach(id=>{const q=Math.max(0,parseInt(o.qty[id])||0);
+      if(q>0)qty[id]=(qty[id]||0)+q;});
+    if(!o.paid)paid=false;
+    if((o.updatedAt||0)>updatedAt)updatedAt=o.updatedAt||0;});
+  return{dept:depts.join("、"),name:String(name||"").trim(),qty,paid,updatedAt};
+}
 function findOrderEntry(g,dept,name){
-  if(!g||!g.orders)return null;
-  const k=orderKey(dept,name);
-  if(g.orders[k])return{key:k,order:g.orders[k]};
-  for(const key of Object.keys(g.orders)){const o=g.orders[key]||{};
-    if((o.dept||"")===dept&&(o.name||"")===name)return{key,order:o};}
-  return null;
+  const entries=findOrderEntries(g,name);
+  if(!entries.length)return null;
+  return{key:entries[0].key,keys:entries.map(e=>e.key),entries,
+    order:mergedOrderOf(entries,name)};
 }
 function readIdentity(){
   const dept=$("deptIn").value.trim(),name=$("nameIn").value.trim();
   if(!name)return{err:"請填姓名（處室可不填）。"};
-  return{dept,name,key:orderKey(dept,name)};
+  return{dept,name,key:orderKey("",name)};
 }
 $("loadMineBtn").onclick=()=>{
   if(!group)return;
   // 查詢區填的處室姓名優先，帶回填單區；沒填就用填單區已填的
   const qd=$("qDept").value.trim(),qn=$("qName").value.trim();
-  if(qd||qn){$("deptIn").value=qd;$("nameIn").value=qn;}
+  if(qn)$("nameIn").value=qn;if(qd)$("deptIn").value=qd; // 處室沒填不洗掉填單區已填的
   const v=readIdentity();
   if(v.err){
     loadedForModify=false;
@@ -1038,14 +1057,31 @@ $("loadMineBtn").onclick=()=>{
 function queueKey(){return "groupBuyQueue";}
 function readQueue(){try{return JSON.parse(localStorage.getItem(queueKey())||"[]");}catch(e){return[];}}
 function writeQueue(q){try{localStorage.setItem(queueKey(),JSON.stringify(q));return true;}catch(e){return false;}}
-function queueOrder(path,rec){
-  // 同一筆訂單只留最新一份待補送，舊的不能在之後覆蓋新訂單
-  const q=readQueue().filter(j=>j.path!==path);
-  q.push({path,val:rec});
+function queueJobGroupName(job){
+  const m=/^groups\/([^/]+)\/orders(?:\/|$)/.exec(job&&job.path||"");
+  if(!m)return null;
+  let name="";
+  if(job.val&&job.val.name)name=String(job.val.name).trim();
+  else if(job.val&&typeof job.val==="object")
+    Object.keys(job.val).forEach(k=>{if(job.val[k]&&job.val[k].name)name=String(job.val[k].name).trim();});
+  return{gid:m[1],name};
+}
+function queueOrder(path,rec,opts){
+  // 同一團同一姓名只留最新一份待補送（處室不同也算同一人），舊的不能之後覆蓋新訂單
+  const gn=queueJobGroupName({path,val:rec});
+  const q=readQueue().filter(j=>{
+    if(j.path===path)return false;
+    const o=queueJobGroupName(j);
+    return !(gn&&o&&gn.name&&o.gid===gn.gid&&o.name===gn.name);});
+  q.push(Object.assign({path,val:rec},opts||{}));
   return writeQueue(q);
 }
-function removeQueued(path){
-  const q=readQueue(),rest=q.filter(j=>j.path!==path);
+function removeQueued(path,gid,name){
+  const q=readQueue(),rest=q.filter(j=>{
+    if(j.path===path)return false;
+    if(gid&&name){const o=queueJobGroupName(j);
+      if(o&&o.gid===gid&&o.name===String(name).trim())return false;}
+    return true;});
   if(rest.length!==q.length)writeQueue(rest);
 }
 async function flushQueue(){
@@ -1054,10 +1090,22 @@ async function flushQueue(){
   const rest=[];
   for(const job of q){
     try{
-      const cur=await dbGet(job.path).catch(()=>null);
-      // 雲端已有更新的同筆訂單（後來已成功送出）就丟掉舊的待補送，不覆蓋
-      if(cur&&cur.updatedAt&&job.val&&cur.updatedAt>job.val.updatedAt)continue;
-      await dbPut(job.path,job.val);
+      const gn=queueJobGroupName(job);
+      const jobAt=job.updatedAt||(job.val&&job.val.updatedAt)||0;
+      if(gn&&gn.name){
+        // 雲端已有更新的同名訂單（後來已成功送出）就丟掉舊待補送，
+        // 連舊版處室+姓名鍵的待補送也不會復活成重複的一筆
+        const orders=await dbGet("groups/"+gn.gid+"/orders").catch(()=>null);
+        const newer=orders&&Object.keys(orders).some(k=>{
+          const o=orders[k]||{};
+          return String(o.name||"").trim()===gn.name&&(o.updatedAt||0)>jobAt;});
+        if(newer)continue;
+      }else{
+        const cur=await dbGet(job.path).catch(()=>null);
+        if(cur&&cur.updatedAt&&job.val&&cur.updatedAt>job.val.updatedAt)continue;
+      }
+      if(job.method==="PATCH")await dbPatch(job.path,job.val);
+      else await dbPut(job.path,job.val);
     }catch(e){rest.push(job);}
   }
   writeQueue(rest);
@@ -1118,34 +1166,44 @@ $("submitBtn").onclick=async()=>{
       $("mineMsg").innerHTML='<span class="warn">超過限量，訂單沒有送出：'+esc(msg)+'。數量已調整，請確認後再送出。</span>';
       return;
     }
-    const prevEntry=findOrderEntry(submitGroup,v.dept,v.name);
-    const prev=(prevEntry||{}).order||{};
-    const writeKey=prevEntry?prevEntry.key:v.key; // overwrite legacy-key order instead of duplicating
-    const rec={dept:v.dept,name:v.name,qty,paid:!!prev.paid,updatedAt:Date.now()};
-    const path="groups/"+submitGid+"/orders/"+encodeURIComponent(writeKey);
+    const prevEntries=findOrderEntries(submitGroup,v.name);
+    const prev=prevEntries.length?mergedOrderOf(prevEntries,v.name):{};
+    // 主鍵：優先姓名鍵，其次處室相同的一筆，再其次第一筆；其餘同名舊鍵同次寫入刪除
+    const primary=prevEntries.find(e=>e.key===v.key)||
+      prevEntries.find(e=>String(e.order.dept||"").trim()===v.dept&&v.dept)||prevEntries[0];
+    const writeKey=primary?primary.key:v.key;
+    const rec={dept:v.dept||prev.dept||"",name:v.name,qty,
+      paid:prevEntries.length?prevEntries.every(e=>!!e.order.paid):false,
+      updatedAt:Date.now()};
+    const patch={[writeKey]:rec};
+    prevEntries.forEach(e=>{if(e.key!==writeKey)patch[e.key]=null;});
+    const path="groups/"+submitGid+"/orders";
+    const applyLocal=()=>{Object.keys(patch).forEach(k=>{
+      if(patch[k]===null)delete submitGroup.orders[k];else submitGroup.orders[k]=patch[k];});
+      allGroups[submitGid]=submitGroup;};
     setSave("busy","儲存中…");
-    if(MOCK){submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;
+    if(MOCK){applyLocal();
       const successCombined=combinedTotal();const identityCleared=clearQtyAfterSubmit(submitGid,v.key);
-      removeQueued(path);
+      removeQueued(path,submitGid,v.name);
       setSave("ok","✓ 已儲存 "+nowT());
       $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(orderAmount(submitGroup,qty))+(identityCleared?"。處室姓名已清空，數量與合併金額已歸零。":"。數量與合併金額已歸零；合併應付請到查詢區看。")+"</span>";
       renderTeacher();renderItems();renderCombined();showOrderSuccess(v,rec,false,successCombined,identityCleared);return;}
     try{
-      await dbPut(path,rec);
-      removeQueued(path); // 成功送出後，舊的待補送不能再覆蓋這筆
-      submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;
+      await dbPatch(path,patch); // 一次寫入：合併後一筆＋刪除同名舊鍵，不殘留重複
+      removeQueued(path,submitGid,v.name); // 成功送出後，舊的待補送不能再覆蓋這筆
+      applyLocal();
       const successCombined=combinedTotal();const identityCleared=clearQtyAfterSubmit(submitGid,v.key);
       setSave("ok","✓ 已儲存 "+nowT());
       $("mineMsg").innerHTML='<span class="ok">✓ 訂單已送出，本團 '+money(orderAmount(submitGroup,qty))+(identityCleared?"。處室姓名已清空，數量與合併金額已歸零。":"。數量與合併金額已歸零；合併應付請到查詢區看。")+"</span>";
       renderItems();renderCombined();renderTeacher();showOrderSuccess(v,rec,false,successCombined,identityCleared);
     }catch(e){
-      if(!queueOrder(path,rec)){
+      if(!queueOrder(path,patch,{method:"PATCH",updatedAt:rec.updatedAt})){
         // 連本機都存不下就明說沒存下，不假裝待補送
         setSave("bad","⚠ 訂單沒有存下，請檢查網路後再送出一次");
         $("mineMsg").innerHTML='<span class="warn">網路失敗，這台裝置也存不下訂單，請連上網路後再送出一次。</span>';
         return;
       }
-      submitGroup.orders[writeKey]=rec;allGroups[submitGid]=submitGroup;
+      applyLocal();
       const successCombined=combinedTotal();const identityCleared=clearQtyAfterSubmit(submitGid,v.key);
       setSave("bad","⚠ 網路失敗，訂單先存在這台裝置，連上網路重新整理會自動補送");
       $("mineMsg").innerHTML='<span class="warn">還沒送到雲端，請連上網路後重新整理再確認。'+(identityCleared?"處室姓名已清空，數量與合併金額已歸零。":"")+"</span>";
@@ -1162,14 +1220,25 @@ $("submitBtn").onclick=async()=>{
 function computeSummary(g){
   const itemTotals=g.items.map(it=>({id:it.id,name:it.name,spec:it.spec,price:it.price,limit:Math.max(0,parseInt(it.limit)||0),qty:0,amount:0}));
   const byId={};itemTotals.forEach(t=>byId[t.id]=t);
-  const people=[];
+  // 同團同名（處室不同/沒填）唯讀合併成一人：數量相加、處室顯示有填的，不改原始紀錄
+  const byName={};
   Object.keys(g.orders||{}).forEach(key=>{
-    const o=g.orders[key]||{};let amount=0;const lines=[];
+    const o=g.orders[key]||{};
+    const name=String(o.name||"").trim();
+    if(!byName[name])byName[name]={key:name,keys:[],depts:[],name,amount:0,
+      paid:true,lineQty:{}};
+    const person=byName[name];person.keys.push(String(key));
+    const d=String(o.dept||"").trim();
+    if(d&&person.depts.indexOf(d)<0)person.depts.push(d);
+    if(!o.paid)person.paid=false;
     Object.keys(o.qty||{}).forEach(iid=>{const q=+o.qty[iid]||0;if(q<=0||!byId[iid])return;
-      byId[iid].qty+=q;byId[iid].amount+=q*byId[iid].price;amount+=q*byId[iid].price;
-      lines.push({itemId:iid,qty:q});});
-    people.push({key:String(key),dept:o.dept||"",name:o.name||"",amount,paid:!!o.paid,lines});
+      byId[iid].qty+=q;byId[iid].amount+=q*byId[iid].price;person.amount+=q*byId[iid].price;
+      person.lineQty[iid]=(person.lineQty[iid]||0)+q;});
   });
+  const people=Object.values(byName).map(person=>({
+    key:person.key,keys:person.keys,dept:person.depts.join("、"),name:person.name,
+    amount:person.amount,paid:person.paid,
+    lines:Object.keys(person.lineQty).map(iid=>({itemId:iid,qty:person.lineQty[iid]}))}));
   itemTotals.forEach(t=>{t.remaining=t.limit?Math.max(0,t.limit-t.qty):null;t.soldOut=!!t.limit&&t.qty>=t.limit;});
   people.sort((a,b)=>(a.dept+a.name).localeCompare(b.dept+b.name,"zh-Hant"));
   return{itemTotals,people,
@@ -1185,10 +1254,12 @@ function computeMergedSummary(groupsById){
     const s=computeSummary(g);
     s.people.forEach(p=>{
       if(p.amount<=0)return;
-      const k=p.dept+"|"+p.name;
-      if(!people[k])people[k]={key:k,dept:p.dept,name:p.name,rows:[],total:0,paidCount:0,groupCount:0};
+      const k=p.name; // 跨團也只看姓名合併
+      if(!people[k])people[k]={key:k,depts:[],dept:"",name:p.name,rows:[],total:0,paidCount:0,groupCount:0};
+      String(p.dept||"").split("、").forEach(d=>{if(d&&people[k].depts.indexOf(d)<0)people[k].depts.push(d);});
+      people[k].dept=people[k].depts.join("、");
       const nm={};g.items.forEach(it=>nm[it.id]=it.name+(it.spec?"（"+it.spec+"）":""));
-      people[k].rows.push({gid:id,storageKey:p.key,title:g.title,amount:p.amount,paid:p.paid,
+      people[k].rows.push({gid:id,storageKey:p.key,storageKeys:p.keys,title:g.title,amount:p.amount,paid:p.paid,
         content:p.lines.map(l=>(nm[l.itemId]||l.itemId)+"×"+l.qty).join("、")});
       people[k].total+=p.amount;people[k].groupCount++;if(p.paid)people[k].paidCount++;
     });
@@ -1478,10 +1549,11 @@ function renderSummary(){
   };
   $("summaryBox").querySelectorAll("input.mergedPaid").forEach(cb=>{
     cb.onchange=async()=>{
-      const parts=cb.dataset.key.split("|"),val=cb.checked;
+      const val=cb.checked; // data-key 現在是姓名；同名所有舊鍵一起勾
       const targets=[];
-      Object.keys(allGroups).forEach(id=>{const f=findOrderEntry(allGroups[id],parts[0],parts.slice(1).join("|"));
-        if(f)targets.push({id,key:f.key});});
+      Object.keys(allGroups).forEach(id=>{
+        findOrderEntries(allGroups[id],cb.dataset.key)
+          .forEach(e=>targets.push({id,key:e.key}));});
       targets.forEach(t=>allGroups[t.id].orders[t.key].paid=val);
       setSave("busy","儲存中…");
       if(MOCK){setSave("ok","✓ 已儲存 "+nowT());renderSummary();return;}
@@ -1603,7 +1675,7 @@ $("clearOrdersBtn").onclick=async()=>{
   group.orders={};allGroups[gid]=group;
   drafts[gid]={};delete dirtyDrafts[gid];myQty={};
   try{const q=JSON.parse(localStorage.getItem(queueKey())||"[]")
-    .filter(job=>!(job.path||"").startsWith("groups/"+gid+"/orders/"));
+    .filter(job=>{const jp=job.path||"";return jp!=="groups/"+gid+"/orders"&&!jp.startsWith("groups/"+gid+"/orders/");});
     localStorage.setItem(queueKey(),JSON.stringify(q));}catch(e){}
   setSave("ok","✓ 已清空本團訂單 "+nowT());
   render();
@@ -2164,6 +2236,55 @@ t("single group hint hidden",$("multiHint").classList.contains("hidden"));
     $("nameIn").value==="無處室者"&&myQty.a===1);
   $("nameIn").value="";myQty={a:1};renderItems();$("submitBtn").click();
   t("name still required",$("mineMsg").textContent.indexOf("請填姓名")>-1);
+  $("deptIn").value="教務處";$("nameIn").value="王小明";
+  // name-only identity: dept filled or not / different dept = same person
+  t("identity key ignores dept",orderKey("教務處","王小明")===orderKey("","王小明")&&
+    orderKey("學務處","王小明")===orderKey("","王小明")&&
+    orderKey("","王小明")!==orderKey("","陳小華"));
+  const _dupGroup={title:"T",items:group.items,orders:{
+    x1:{dept:"教務處",name:"同名者",qty:{a:1},paid:true},
+    x2:{dept:"",name:"同名者",qty:{a:1,b:1},paid:false},
+    x3:{dept:"學務處",name:"別人",qty:{a:1},paid:false}}};
+  const _dupRaw=JSON.stringify(_dupGroup.orders);
+  const _dupSummary=computeSummary(_dupGroup);
+  const _dupPerson=_dupSummary.people.find(p=>p.name==="同名者");
+  t("same group same name merged read-only",_dupSummary.people.length===2&&
+    _dupPerson.amount===2*90+30&&_dupPerson.dept==="教務處"&&
+    _dupPerson.lines.find(l=>l.itemId==="a").qty===2&&
+    JSON.stringify(_dupGroup.orders)===_dupRaw);
+  const _mergedDup=computeMergedSummary({ga:_dupGroup,
+    gb:{title:"U",items:group.items,orders:{y1:{dept:"總務處",name:"同名者",qty:{c:1},paid:true}}}});
+  const _mergedPerson=_mergedDup.people.find(p=>p.name==="同名者");
+  t("cross group same name one row",_mergedDup.people.length===2&&
+    _mergedPerson.total===2*90+30+150&&_mergedPerson.rows.length===2&&
+    _mergedPerson.dept.indexOf("教務處")>-1&&_mergedPerson.dept.indexOf("總務處")>-1);
+  t("limit own sums same name entries",
+    itemLimitInfo(_dupGroup,group.items[0],"任何處室","同名者").own===2);
+  t("find entry merges qty",findOrderEntry(_dupGroup,"","同名者").order.qty.a===2&&
+    findOrderEntry(_dupGroup,"","同名者").order.qty.b===1);
+  localStorage.removeItem(queueKey());
+  queueOrder("groups/g1/orders/old1",{dept:"教務處",name:"同名者",qty:{a:1},updatedAt:1});
+  queueOrder("groups/g1/orders",{"k":{dept:"",name:"同名者",qty:{a:2},updatedAt:2}},
+    {method:"PATCH",updatedAt:2});
+  t("queue dedupes same name any dept",readQueue().length===1&&readQueue()[0].method==="PATCH");
+  localStorage.removeItem(queueKey());
+  // submit after read-modify cleans duplicate same-name keys, no double count
+  const _ordersSnap=JSON.stringify(group.orders);
+  group.orders={x1:{dept:"教務處",name:"同名者",qty:{a:1},paid:false},
+    x2:{dept:"",name:"同名者",qty:{b:1},paid:false}};
+  allGroups[gid]=group;
+  $("deptIn").value="";$("nameIn").value="同名者";dirtyDrafts={};
+  submittedCleared={};submittedTotalsClearedKey="";loadMineIntoDrafts(false);
+  myQty=Object.assign({},drafts[gid]||{});
+  t("read modify loads merged qty",myQty.a===1&&myQty.b===1);
+  myQty={a:1};drafts[gid]={a:1};dirtyDrafts[gid]=true;renderItems();
+  $("submitBtn").click();$("doneCloseBtn").click();
+  const _afterEntries=findOrderEntries(group,"同名者");
+  t("modify submit leaves one entry no double count",_afterEntries.length===1&&
+    _afterEntries[0].order.qty.a===1&&!_afterEntries[0].order.qty.b&&
+    _afterEntries[0].order.dept==="教務處"&&
+    computeSummary(group).people.length===1&&computeSummary(group).grand===90);
+  group.orders=JSON.parse(_ordersSnap);allGroups[gid]=group;
   $("deptIn").value="教務處";$("nameIn").value="王小明";
   // perf: collapsed query builds nothing; order view render skips admin summary; lazy images; no fixed bg
   if(!$("queryCollapse").classList.contains("hidden"))$("queryToggleBtn").click();
