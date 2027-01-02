@@ -406,7 +406,7 @@ background:linear-gradient(120deg,rgba(255,246,214,.95),rgba(224,243,225,.95),rg
       <span class="switchTrack" aria-hidden="true"></span>
     </label>
   </div>
-  <p class="muted" style="margin:6px 0 0">內容預設隱藏，關閉「隱藏內容」可顯示。要修改自己的訂單，請在上方填單區填姓名，姓名下方會出現「我的訂單」卡。</p>
+  <p class="muted" style="margin:6px 0 0">內容預設隱藏，關閉「隱藏內容」可顯示。填自己的姓名查到訂單後，結果下方可直接點「修改我的訂單」。</p>
   <div class="row">
     <div><label for="qDept">處室（可不填）</label><input id="qDept" style="width:140px" placeholder="例：教務處"></div>
     <div style="flex:1;min-width:150px"><label for="qName">姓名</label><input id="qName" style="width:100%" placeholder="輸入姓名查自己，或留空看全部"></div>
@@ -866,7 +866,7 @@ function renderCombined(){
       (r.source?' <span class="muted">'+esc(r.source)+"</span>":"")+"</div>").join("")+
     (identityKeyOrEmpty()?"":'<div class="muted">填姓名後（處室可不填），會自動帶入其他團購已送出的訂單一起計算。</div>');
 }
-/* ---------- 我的訂單卡＋修改彈窗（修改入口只有這裡） ---------- */
+/* ---------- 我的訂單卡＋修改彈窗（查詢區查到自己時也開同一個彈窗） ---------- */
 function myOrdersFor(name){
   const n=String(name||"").trim();if(!n)return[];
   if(group&&gid)allGroups[gid]=group;
@@ -975,8 +975,9 @@ function renderEditBody(){
   });
   paintEditTotals();
 }
-async function openEditModal(){
-  const v=readIdentity();
+async function openEditModal(identity){
+  // identity 有給（查詢區點修改）就用查詢的姓名開同一個彈窗；沒給就讀填單區姓名
+  const v=identity&&identity.name?{dept:identity.dept||"",name:String(identity.name).trim()}:readIdentity();
   if(v.err){$("mineMsg").innerHTML='<span class="warn">'+esc(v.err)+"</span>";return;}
   if(!MOCK&&Object.keys(index).some(id=>!allGroups[id]))
     await ensureAllGroupsLoaded().catch(()=>false);
@@ -1268,7 +1269,12 @@ function renderQuery(){
     h+="<tr><td>"+esc(p.dept)+"</td><td>"+esc(p.name)+"</td><td>"+
     p.rows.map(r=>"<div><strong>"+esc(r.title)+"</strong>："+esc(r.content)+"（"+money(r.amount)+(r.paid?"，已繳":"")+"）</div>").join("")+
     "</td><td class='num'><strong>"+money(p.total)+"</strong></td></tr>";});
-  $("queryBox").innerHTML=h+"</table></div>";
+  // 查詢有填姓名且剛好查到該姓名（完全相同）才給修改入口，開同一個跨團修改彈窗；
+  // 看全部／只填處室／姓名只打一半時不出現，避免誤改別人訂單的誤會
+  const mine=qn?people.find(p=>p.name===qn):null;
+  $("queryBox").innerHTML=h+"</table></div>"+
+    (mine?'<div style="margin-top:12px"><button id="queryEditBtn" class="primary" type="button">✏️ 修改我的訂單</button></div>':"");
+  if(mine)$("queryEditBtn").onclick=()=>openEditModal({name:qn,dept:""});
 }
 $("queryHideToggle").onchange=e=>{queryHidden=e.target.checked;renderQuery();};
 $("queryBtn").onclick=renderQuery;
@@ -2398,10 +2404,25 @@ function selftest(){
   t("query toggle shows content",queryHidden===false&&$("queryBox").textContent.indexOf("王小明")>-1);
   $("qDept").value="";$("qName").value="王小明";renderQuery();
   t("query own order",$("queryBox").textContent.indexOf("王小明")>-1&&$("queryBox").textContent.indexOf("陳小華")===-1&&$("queryBox").textContent.indexOf("繳費狀態")===-1);
+  t("query exact name shows edit button",!!$("queryEditBtn")&&
+    $("queryEditBtn").textContent.indexOf("修改我的訂單")>-1);
+  $("deptIn").value="";$("nameIn").value=""; // 填單區沒填姓名，證明用的是查詢姓名
+  $("queryEditBtn").click();
+  t("query edit button opens same cross-group modal",
+    !$("editOverlay").classList.contains("hidden")&&
+    $("editTitle").textContent.indexOf("王小明")>-1&&
+    editState&&editState.name==="王小明"&&editState.groups.length===2&&
+    $("editGrand").textContent.indexOf("$550")>-1&&loadedForModify===true);
+  $("editCloseBtn").click();
+  t("query edit modal cancel keeps query name",
+    $("editOverlay").classList.contains("hidden")&&$("qName").value==="王小明"&&loadedForModify===false);
+  $("qName").value="王";renderQuery();
+  t("query partial name no edit button",!$("queryEditBtn"));
   $("qDept").value="學務處";$("qName").value="";renderQuery();
   t("query others by dept",$("queryBox").textContent.indexOf("陳小華")>-1&&$("queryBox").textContent.indexOf("王小明")===-1);
   $("queryAllBtn").click();
   t("query browse all",$("queryBox").textContent.indexOf("王小明")>-1&&$("queryBox").textContent.indexOf("陳小華")>-1);
+  t("query browse all no edit button",!$("queryEditBtn"));
   queryOpen=false;teacher=false;renderQuery();
   $("deptIn").value="教務處";$("nameIn").value="王小明";renderMyOrderCard();
   t("query closed by admin, modify card still available",
